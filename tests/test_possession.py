@@ -2,7 +2,6 @@ import json
 
 import pytest
 
-
 def test_offline_summary_separates_unseen_and_unknown(tmp_path):
     from possession import main
 
@@ -22,7 +21,6 @@ def test_offline_summary_separates_unseen_and_unknown(tmp_path):
     assert output[3]["balls"] == []
     with pytest.raises(FileExistsError):
         main(args)
-
 
 def test_bad_input_leaves_no_partial_output(tmp_path):
     from possession import main

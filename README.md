@@ -34,7 +34,7 @@ These are separate component results. The eight-class run is historical. Trainin
 Caveats:
 - CPU-only benchmark (AMD Ryzen 5 PRO 4650U, no CUDA); wall times are not comparable to GPU runs.
 - Clips come from held-out test-split matches; Team 0/1 are anonymous per-clip kit clusters.
-- Current test suite: `229 passed` (`.venv/bin/python -m pytest -q`).
+- Current runtime test suite: `38 passed` (`.venv/bin/python -m pytest -q`).
 
 ## Offline tracking and possession
 

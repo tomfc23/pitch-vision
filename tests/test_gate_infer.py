@@ -3,7 +3,6 @@ import torch
 from PIL import Image
 from torchvision import transforms
 
-
 def test_normalized_preprocessing_matches_training_contract():
     from gate.infer import TrackGate
 
@@ -27,7 +26,6 @@ def test_normalized_preprocessing_matches_training_contract():
     assert torch.equal(raw, expected_raw)
     assert torch.allclose(got, expected, atol=1e-6)
     assert torch.allclose(got.mean((-2, -1)), torch.zeros(3), atol=1e-5)
-
 
 def test_normalized_gate_uses_calibrated_single_threshold():
     from gate.infer import NORMALIZED_THRESHOLD, TrackGate

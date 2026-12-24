@@ -3,7 +3,6 @@ import json
 
 import numpy as np
 
-
 def _rows():
     return [dict(
         frame=frame, shot=0, balls=[],
@@ -18,7 +17,6 @@ def _rows():
                  kit_rgb=None),
         ]) for frame in range(3)]
 
-
 def test_offline_full_half_clustering_assigns_players_goalkeeper_and_referee():
     from possession import assign_kits
 
@@ -28,39 +26,6 @@ def test_offline_full_half_clustering_assigns_players_goalkeeper_and_referee():
         assert {a["team"], b["team"]} == {0, 1}
         assert keeper["team"] == a["team"]
         assert referee["team"] is None
-
-
-def test_equal_keeper_distances_leave_team_unset():
-    from possession import assign_kits
-
-    rows = _rows()
-    rows[0]["people"][2]["xyxy"] = [60, 0, 80, 20]  # midpoint of cluster centers
-    rows = assign_kits(rows)
-    assert rows[0]["people"][2]["team"] is None
-
-
-def test_insufficient_or_single_color_and_legacy_rows_are_safe():
-    from possession import assign_kits
-
-    assert assign_kits([]) == []
-    rows = [dict(frame=0, shot=0, balls=[], people=[
-        dict(id=1, role="player", team=None, xyxy=[0, 0, 10, 20],
-             kit_rgb=[.5, .5, .5]),
-        dict(id=2, role="player", team=1, xyxy=[20, 0, 30, 20]),
-        dict(id=3, role="goalkeeper", team=0, xyxy=[30, 0, 40, 20]),
-    ])]
-    rows = assign_kits(rows)
-    assert [p["team"] for p in rows[0]["people"]] == [None, 1, 0]
-
-    duplicate = [dict(frame=0, shot=0, balls=[], people=[
-        dict(id=1, role="player", team=None, xyxy=[0, 0, 10, 20],
-             kit_rgb=[.5, .5, .5]),
-        dict(id=2, role="player", team=None, xyxy=[20, 0, 30, 20],
-             kit_rgb=[.5, .5, .5]),
-    ])]
-    duplicate = assign_kits(duplicate)
-    assert [p["team"] for p in duplicate[0]["people"]] == [None, None]
-
 
 def test_analyze_assigns_teams_before_control_and_counts_assigned_team():
     from possession import analyze

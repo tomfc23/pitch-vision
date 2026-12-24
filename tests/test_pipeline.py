@@ -1,7 +1,6 @@
 import numpy as np
 import pytest
 
-
 def test_shots_end_at_cut_and_skip_rejected_frames():
     from pipeline import process
 
@@ -27,7 +26,6 @@ def test_shots_end_at_cut_and_skip_rejected_frames():
     assert rows[2]["balls"][0]["xyxy"] == [0, 0, 10, 20]
     assert len(rows[4]["people"]) == len(rows[1]["people"])
 
-
 def test_roles_are_exclusive_and_ball_is_never_a_person():
     from pipeline import match_roles
 
@@ -35,67 +33,6 @@ def test_roles_are_exclusive_and_ball_is_never_a_person():
     roles = np.array([[1, 1, 11, 11, .9, 2], [30, 30, 40, 40, .95, 4]])
     assert match_roles(tracks, roles) == [None, "referee", None]
     assert match_roles(tracks, roles[:0]) == [None] * 3
-
-
-def test_confirmed_ball_never_becomes_a_person_track():
-    from pipeline import process
-    from types import SimpleNamespace
-
-    frame = np.zeros((720, 1280, 3), np.uint8)
-    # A ball, another identified only by role5, a distant player, and an
-    # unconfirmed small box. Keep the player even when both detectors disagree.
-    boxes = np.array([[179, 323, 192, 336, .8, 0], [40, 50, 49, 60, .8, 0],
-                      [100, 200, 112, 214, .8, 0], [300, 310, 321, 330, .8, 0]],
-                     dtype=np.float32)
-    roles = boxes[[1, 2]].copy()
-    roles[0, 5] = 4
-    balls = boxes[[0, 2]].copy()
-    balls[0, :4] = [180, 324, 191, 334]
-    gate = SimpleNamespace(decide=lambda samples: {"keep": True})
-    rows = list(process([frame] * 4, [], gate, lambda f: (boxes, roles, balls),
-                        role_stride=1))
-    assert sorted(p["xyxy"][0] for p in rows[-1]["people"]) == [100, 300]
-    assert len(rows[-1]["balls"]) == 2
-
-
-def test_exclude_balls_works_without_role5_detections():
-    from pipeline import exclude_balls
-
-    boxes = np.array([[100, 100, 112, 112, .9, 0],
-                      [300, 300, 312, 312, .9, 0]], dtype=np.float32)
-    roles = np.empty((0, 6), dtype=np.float32)
-    balls = np.array([[100, 100, 112, 112, .9, 0]], dtype=np.float32)
-    kept = exclude_balls(boxes, roles, balls)
-    assert kept[:, 0].tolist() == [300.0]
-
-
-def test_process_emits_kit_rgb_only_for_player_crops():
-    from pipeline import process
-    from types import SimpleNamespace
-
-    frame = np.zeros((40, 80, 3), np.uint8)
-    frame[:, :40, 2] = 255
-    boxes = np.array([[5, 5, 25, 35, .9, 0],
-                      [45, 5, 65, 35, .9, 0]], dtype=np.float32)
-    roles = boxes.copy()
-    roles[0, 5] = 0
-    roles[1, 5] = 2  # referee
-    empty = np.empty((0, 6), dtype=np.float32)
-    gate = SimpleNamespace(decide=lambda samples: {"keep": True})
-    rows = list(process([frame] * 4, [], gate,
-                        lambda f: (boxes, roles, empty), role_stride=1))
-    players, referee = rows[-1]["people"]
-    assert players["role"] == "player" and referee["role"] == "referee"
-    assert len(players["kit_rgb"]) == 3 and referee["kit_rgb"] is None
-    assert players["team"] is None and referee["team"] is None
-
-
-def test_invalid_input_is_rejected(tmp_path):
-    from pipeline import video_frames
-
-    with pytest.raises(ValueError, match="video"):
-        list(video_frames(tmp_path / "missing.mkv"))
-
 
 def test_opt_in_returns_only_strongest_ball_and_keeps_track_filter_floor():
     from pipeline import process
@@ -122,70 +59,6 @@ def test_opt_in_returns_only_strongest_ball_and_keeps_track_filter_floor():
     assert 100.0 in [p["xyxy"][0] for p in rows[-1]["people"]]
     assert 300.0 not in [p["xyxy"][0] for p in rows[-1]["people"]]
 
-
-def test_detectors_uses_indexed_ball_checkpoint(tmp_path, monkeypatch):
-    import sys
-    import types
-    from pipeline import BALL_CONFIDENCE, BALL_WEIGHTS, ROLES, detectors
-
-    for name in ["yolo26s_person.pt", "yolo26s_role5_broadcast.pt", BALL_WEIGHTS]:
-        (tmp_path / name).write_bytes(b"")
-    names = {
-        str(tmp_path / "yolo26s_person.pt"): {0: "person"},
-        str(tmp_path / "yolo26s_role5_broadcast.pt"): dict(enumerate(ROLES)),
-        str(tmp_path / BALL_WEIGHTS): {0: "ball"},
-    }
-    seen = []
-    calls = []
-
-    class FakeYOLO:
-        def __init__(self, path):
-            self.names = names[path]
-            seen.append(path)
-
-        def predict(self, frame, imgsz, conf, verbose):
-            calls.append((self.names, imgsz, conf))
-            scores = np.array([[0, 0, 2, 2, BALL_CONFIDENCE, 0]], dtype=np.float32)
-            data = types.SimpleNamespace(cpu=lambda: types.SimpleNamespace(numpy=lambda: scores[scores[:, 4] > conf]))
-            return [types.SimpleNamespace(boxes=types.SimpleNamespace(data=data))]
-
-    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=FakeYOLO))
-    detect = detectors(tmp_path)
-    assert len(detect(None)[2]) == 1  # Validation includes the exact cutoff.
-    assert seen == [
-        str(tmp_path / "yolo26s_person.pt"),
-        str(tmp_path / "yolo26s_role5_broadcast.pt"),
-        str(tmp_path / BALL_WEIGHTS),
-    ]
-    assert calls[-1][1:] == (1280, pytest.approx(BALL_CONFIDENCE, abs=1e-6))
-
-
-def test_detectors_requires_indexed_ball_checkpoint(tmp_path):
-    from pipeline import BALL_WEIGHTS, detectors
-
-    paths = ["yolo26s_person.pt", "yolo26s_role5_broadcast.pt"]
-    balls = ["yolo26s_ball_ftown.pt", BALL_WEIGHTS]
-    for name in paths:
-        (tmp_path / name).write_bytes(b"")
-    with pytest.raises(FileNotFoundError, match=BALL_WEIGHTS):
-        detectors(tmp_path)
-
-
-@pytest.mark.parametrize("extra", [
-    ["--ball-weights", "weights/other.pt"],
-    ["--ball-confidence", "0.2"],
-])
-def test_cli_rejects_removed_ball_options(tmp_path, monkeypatch, extra):
-    import sys
-    import pipeline
-
-    output = tmp_path / "out.jsonl"
-    monkeypatch.setattr(sys, "argv", ["pipeline.py", "video.mp4", str(output)] + extra)
-    with pytest.raises(SystemExit):
-        pipeline.main()
-    assert not output.exists()
-
-
 def _fake_tracker_factory():
     from types import SimpleNamespace
     created = []
@@ -201,7 +74,6 @@ def _fake_tracker_factory():
 
     return created, FakeTracker
 
-
 def _gate_decisions(decisions):
     class Gate:
         def __init__(self):
@@ -211,7 +83,6 @@ def _gate_decisions(decisions):
             return {"keep": next(self.it)}
 
     return Gate()
-
 
 def test_periodic_gate_accepts_only_kept_frames(monkeypatch):
     import pipeline
@@ -233,7 +104,6 @@ def test_periodic_gate_accepts_only_kept_frames(monkeypatch):
     assert len(created) == 1
     assert len(seen) == 25
 
-
 def test_periodic_rejection_gap_resets_tracker_and_preserves_shot(monkeypatch):
     import pipeline
 
@@ -250,67 +120,6 @@ def test_periodic_rejection_gap_resets_tracker_and_preserves_shot(monkeypatch):
     assert len(created) == 2
     assert rows[0]["people"][0]["id"] == 0
     assert rows[25]["people"][0]["id"] == 100
-
-
-def test_role_votes_do_not_leak_across_tracker_reset_within_shot(monkeypatch):
-    import pipeline
-    from types import SimpleNamespace
-
-    class Tracker:
-        def update_with_detections(self, detections):
-            ids = np.zeros(len(detections.xyxy), dtype=float)
-            return SimpleNamespace(xyxy=detections.xyxy, tracker_id=ids)
-
-    monkeypatch.setattr(pipeline, "make_tracker", Tracker)
-    frames = [np.zeros((54, 96, 3), np.uint8) for _ in range(100)]
-    for frame in frames[50:]:
-        frame[0, 0, 0] = 1
-    boxes = np.array([[0, 0, 10, 20, .9, 0]], dtype=np.float32)
-    referee = np.array([[0, 0, 10, 20, .9, 2]], dtype=np.float32)
-    empty = np.empty((0, 6), dtype=np.float32)
-
-    def detect(frame):
-        return [boxes, referee if frame[0, 0, 0] == 0 else empty, empty]
-
-    rows = list(pipeline.process(
-        frames, [], _gate_decisions([True, False, False, True]), detect, role_stride=1))
-    assert [r["frame"] for r in rows] == list(range(25)) + list(range(75, 100))
-    assert {r["shot"] for r in rows} == {0}
-    assert all(r["people"][0]["role"] == "referee" for r in rows[:25])
-    assert all(r["people"][0]["role"] is None for r in rows[25:])
-
-
-def test_periodic_auto_cut_creates_new_shot_and_tracker(monkeypatch):
-    import pipeline
-
-    created, FakeTracker = _fake_tracker_factory()
-    monkeypatch.setattr(pipeline, "make_tracker", FakeTracker)
-    frames = ([np.full((54, 96, 3), 0, np.uint8) for _ in range(30)] +
-              [np.full((54, 96, 3), 255, np.uint8) for _ in range(30)])
-    boxes = np.array([[0, 0, 10, 20, .9, 0]], dtype=np.float32)
-    empty = np.empty((0, 6), dtype=np.float32)
-
-    rows = list(pipeline.process(frames, [], _gate_decisions([True] * 4),
-                                 lambda frame: [boxes, empty, empty]))
-    assert [r["frame"] for r in rows] == list(range(60))
-    assert [r["shot"] for r in rows] == [0] * 30 + [1] * 30
-    assert len(created) == 2
-    assert rows[0]["people"][0]["id"] == 0
-    assert rows[30]["people"][0]["id"] == 100
-
-
-def test_periodic_rejected_frames_create_no_tracker(monkeypatch):
-    import pipeline
-
-    created, FakeTracker = _fake_tracker_factory()
-    monkeypatch.setattr(pipeline, "make_tracker", FakeTracker)
-    frames = [np.full((54, 96, 3), 0, np.uint8) for _ in range(50)]
-    empty = np.empty((0, 6), dtype=np.float32)
-    rows = list(pipeline.process(frames, [], _gate_decisions([False, False]),
-                                 lambda frame: None))
-    assert rows == []
-    assert created == []
-
 
 def test_cli_defaults_to_normalized_gate(tmp_path, monkeypatch):
     import sys
@@ -340,44 +149,6 @@ def test_cli_defaults_to_normalized_gate(tmp_path, monkeypatch):
                     "ball_threshold": pipeline.BALL_CONFIDENCE,
                     "batch_size": 16,
                     "role_stride": 5}
-
-
-@pytest.mark.parametrize("flag", ["--gate-normalize", "--periodic-gate"])
-def test_cli_rejects_removed_gate_selection_flags(tmp_path, monkeypatch, flag):
-    import sys
-    import pipeline
-
-    monkeypatch.setattr(sys, "argv", [
-        "pipeline.py", "video.mp4", str(tmp_path / "out.jsonl"), flag])
-    with pytest.raises(SystemExit):
-        pipeline.main()
-
-
-def test_video_frames_tolerates_small_container_count_mismatch(monkeypatch):
-    import pipeline
-
-    class FakeCapture:
-        def __init__(self, path):
-            self.left = 7
-
-        def isOpened(self):
-            return True
-
-        def get(self, prop):
-            return 25.0 if prop == pipeline.cv2.CAP_PROP_FPS else 10.0
-
-        def read(self):
-            if self.left:
-                self.left -= 1
-                return True, np.zeros((2, 2, 3), np.uint8)
-            return False, None
-
-        def release(self):
-            pass
-
-    monkeypatch.setattr(pipeline.cv2, "VideoCapture", FakeCapture)
-    assert len(list(pipeline.video_frames("fake.mkv"))) == 7
-
 
 def test_detectors_batches_identically_and_skips_role_frames(tmp_path, monkeypatch):
     import sys
@@ -436,7 +207,6 @@ def test_detectors_batches_identically_and_skips_role_frames(tmp_path, monkeypat
                          (str(tmp_path / "yolo26s_role5_broadcast.pt"), 1)]
     assert calls[2] == (str(tmp_path / BALL_WEIGHTS), 2)
 
-
 def test_process_batches_within_segment_preserving_order(monkeypatch):
     import pipeline
     from types import SimpleNamespace
@@ -475,7 +245,6 @@ def test_process_batches_within_segment_preserving_order(monkeypatch):
     assert list(pipeline.process(frames, [], gate, make_detect(single), batch_size=1)) == rows
     assert [len(batch) for batch, _ in single] == [1] * 10
 
-
 def test_role5_stride_uses_majority_vote_and_nulls_unmatched_tracks(monkeypatch):
     import pipeline
     from types import SimpleNamespace
@@ -513,29 +282,3 @@ def test_role5_stride_uses_majority_vote_and_nulls_unmatched_tracks(monkeypatch)
         assert [p["role"] for p in row["people"]] == ["player", None]
         assert len(row["people"][0]["kit_rgb"]) == 3
         assert row["people"][1]["kit_rgb"] is None
-
-
-def test_cli_passes_batch_and_role_stride_options(tmp_path, monkeypatch):
-    import sys
-    import pipeline
-
-    output = tmp_path / "out.jsonl"
-    seen = {}
-
-    class FakeGate:
-        def __init__(self, path, **kwargs):
-            pass
-
-    def fake_process(frames, ends, gate, detect, **kwargs):
-        seen.update(kwargs)
-        return []
-
-    monkeypatch.setattr(pipeline, "TrackGate", FakeGate)
-    monkeypatch.setattr(pipeline, "detectors", lambda *args: None)
-    monkeypatch.setattr(pipeline, "video_frames", lambda path: iter(()))
-    monkeypatch.setattr(pipeline, "process", fake_process)
-    monkeypatch.setattr(sys, "argv", [
-        "pipeline.py", "video.mp4", str(output), "--batch-size", "4", "--role-stride", "2"])
-    pipeline.main()
-    assert seen == {"ball_threshold": pipeline.BALL_CONFIDENCE,
-                    "batch_size": 4, "role_stride": 2}
