@@ -1,5 +1,5 @@
 def test_fold_does_not_choose_cutoff_on_held_out_match():
-    from candidate_experiments import cross_validate
+    from experiments.candidate_experiments import cross_validate
 
     frames = {s: {"boxes": [[0, 0, 2, 2]]} for s in "ab"}
     predictions = {"a": [[0, 0, 2, 2, .3]], "b": [[0, 0, 2, 2, .8]]}
@@ -9,7 +9,7 @@ def test_fold_does_not_choose_cutoff_on_held_out_match():
 
 
 def test_flip_fusion_preserves_unmatched_and_rewards_agreement():
-    from candidate_experiments import fuse
+    from experiments.candidate_experiments import fuse
 
     a = [[0, 0, 2, 2, .8], [20, 0, 22, 2, .6]]
     b = [[21, 0, 23, 2, .6], [40, 0, 42, 2, .4]]
@@ -19,7 +19,7 @@ def test_flip_fusion_preserves_unmatched_and_rewards_agreement():
 
 
 def test_agreement_uses_nearby_detections_only():
-    from candidate_experiments import agreement
+    from experiments.candidate_experiments import agreement
 
     boxes = [[0, 0, 2, 2, .4], [30, 0, 32, 2, .2]]
     result = agreement(boxes, [[40, 0, 42, 2, .8]])
@@ -28,7 +28,7 @@ def test_agreement_uses_nearby_detections_only():
 
 
 def test_second_detector_only_needed_for_borderline_scores():
-    from candidate_experiments import needs_check
+    from experiments.candidate_experiments import needs_check
 
     assert not needs_check([])
     assert not needs_check([[0, 0, 1, 1, .009]])

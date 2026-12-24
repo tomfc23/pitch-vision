@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 
-from overnight_eval import _center, _iou
+from experiments.overnight_eval import _center, _iou
 
 RADIUS = 10.0
 MIN_SCORE = .01

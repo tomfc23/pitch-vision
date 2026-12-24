@@ -2,7 +2,7 @@ import pytest
 
 
 def test_weak_candidates_need_two_sided_support_inside_clip():
-    from motion import temporal
+    from experiments.motion import temporal
     weak = (50, 20, .09)
     frames = [[(30, 20, .07)], [weak], [(70, 20, .06)], [], [(250, 20, .1)]]
     assert temporal(frames) == [[], [weak], [], [], []]
@@ -10,7 +10,7 @@ def test_weak_candidates_need_two_sided_support_inside_clip():
 
 
 def test_scoring_separates_unknown_absent_and_duplicate_balls():
-    from motion import score
+    from experiments.motion import score
     a = (10, 10, .4)
     truth = [[0, 10], [60, 10], [80, 10], None, [], [0, 10]]
     result = score(truth, [[a, a], [a], [], [a], [a], []])
@@ -19,7 +19,7 @@ def test_scoring_separates_unknown_absent_and_duplicate_balls():
 
 
 def test_candidate_ceiling_separates_missing_boxes_from_selection_errors():
-    from motion import evaluate
+    from experiments.motion import evaluate
     frames = {"clip": [[(20, 20, .4), (70, 70, .08)], [], [(12, 12, .45)]]}
     results = evaluate(frames, {"clip": [[70, 70], [40, 40], [12, 12]]})
     assert results["all_005"]["hits"] == 2
@@ -28,7 +28,7 @@ def test_candidate_ceiling_separates_missing_boxes_from_selection_errors():
 
 
 def test_low_threshold_control_keeps_one_unsupported_weak_ball():
-    from motion import evaluate
+    from experiments.motion import evaluate
     result = evaluate({"a": [[(16, 20, .07), (80, 90, .09)]]}, {"a": [[80, 90]]})
     assert result["top1_005"]["hits"] == 1
     assert result["top1_005"]["false_positives"] == 0
@@ -36,7 +36,7 @@ def test_low_threshold_control_keeps_one_unsupported_weak_ball():
 
 
 def test_validation_windows_use_explicit_frame_indices_and_exclude_context():
-    from motion import validation_windows
+    from experiments.motion import validation_windows
     assert list(validation_windows({"24732": [None, None, [30, 10], [], [], None, None]})) == [
         ("24732", 615, 7)]
     with pytest.raises(ValueError):

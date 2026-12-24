@@ -26,7 +26,7 @@ def matches(*prefixes):
 
 
 def test_stage_partial_remaps_ball_only_and_excludes_test(tmp_path):
-    from overnight_train import stage
+    from experiments.overnight_train import stage
 
     train, val, test = "tr_a", "va_b", "te_c"
     root, manifest = make_root(
@@ -58,7 +58,7 @@ def test_stage_partial_remaps_ball_only_and_excludes_test(tmp_path):
 
 
 def test_stage_requires_nonempty_separate_splits(tmp_path):
-    from overnight_train import stage
+    from experiments.overnight_train import stage
 
     root, manifest = make_root(
         tmp_path,
@@ -71,7 +71,7 @@ def test_stage_requires_nonempty_separate_splits(tmp_path):
 
 
 def test_stage_rejects_duplicate_match_and_missing_pair(tmp_path):
-    from overnight_train import stage
+    from experiments.overnight_train import stage
 
     root, manifest = make_root(
         tmp_path,
@@ -90,7 +90,7 @@ def test_stage_rejects_duplicate_match_and_missing_pair(tmp_path):
 
 
 def test_stage_refuses_nonempty_output(tmp_path):
-    from overnight_train import stage
+    from experiments.overnight_train import stage
 
     root, manifest = make_root(
         tmp_path,
@@ -106,7 +106,7 @@ def test_stage_refuses_nonempty_output(tmp_path):
 
 
 def test_cli_stage_only_and_validation(tmp_path):
-    from overnight_train import main
+    from experiments.overnight_train import main
 
     root, manifest = make_root(
         tmp_path,
@@ -122,7 +122,7 @@ def test_cli_stage_only_and_validation(tmp_path):
 
 
 def test_train_uses_local_cpu_offline_conservative_options(tmp_path, monkeypatch):
-    import overnight_train
+    import experiments.overnight_train as overnight_train
     monkeypatch.setenv("YOLO_OFFLINE", "1")
     from ultralytics.cfg import get_cfg
 
@@ -168,7 +168,7 @@ def test_train_uses_local_cpu_offline_conservative_options(tmp_path, monkeypatch
 
 
 def test_stage_only_rejects_missing_local_weights_only_when_training(tmp_path, monkeypatch):
-    import overnight_train
+    import experiments.overnight_train as overnight_train
 
     monkeypatch.setattr(overnight_train, "WEIGHTS", tmp_path / "missing.pt")
     root, manifest = make_root(

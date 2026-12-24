@@ -17,7 +17,7 @@ def _setup(tmp_path, monkeypatch):
 
 def test_fit_predict_interface_shape_and_scores(tmp_path, monkeypatch):
     img = _setup(tmp_path, monkeypatch)
-    from candidate_rank import fit_predict
+    from experiments.candidate_rank import fit_predict
 
     train_predictions = {}
     train_frames = {}
@@ -56,7 +56,7 @@ def test_fit_predict_interface_shape_and_scores(tmp_path, monkeypatch):
 
 def test_empty_predictions_and_single_class_train(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
-    from candidate_rank import fit_predict
+    from experiments.candidate_rank import fit_predict
 
     train_predictions = {"a": [[70, 40, 90, 60, 0.9]]}
     train_frames = {"a": {"path": tmp_path / "a.jpg", "boxes": [[70, 40, 90, 60]]}}
@@ -67,7 +67,7 @@ def test_empty_predictions_and_single_class_train(tmp_path, monkeypatch):
 
 def test_people_features_choose_containing_person_and_cache_image(tmp_path, monkeypatch):
     img = _setup(tmp_path, monkeypatch)
-    import candidate_rank
+    import experiments.candidate_rank as candidate_rank
 
     # old/small person box is ignored; highest-confidence tall containing box wins
     people = {

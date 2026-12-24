@@ -8,9 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-import candidate_experiments
-import motion
-from overnight_eval import _center
+import experiments.candidate_experiments as candidate_experiments
+import experiments.motion as motion
+from experiments.overnight_eval import _center
 
 HEIGHT, WIDTH = 720, 1280
 IMGSZ = 1280
@@ -98,7 +98,7 @@ def load_heatmap(path):
             or not math.isfinite(threshold)):
         raise ValueError("Heatmap threshold must be finite")
     import torch
-    from temporal_net import BallHeatmap
+    from experiments.temporal_net import BallHeatmap
 
     state = torch.load(path, map_location="cpu", weights_only=True)
     if not isinstance(state, dict):
@@ -112,7 +112,7 @@ def load_heatmap(path):
 def predict_heatmap(model, channels, triplets, batch_size=4):
     """Score the last frame of each triplet; peak scores are sigmoid probabilities."""
     import torch
-    from temporal_train import _full_input
+    from experiments.temporal_train import _full_input
 
     triplets = list(triplets)
     output = []

@@ -3,7 +3,7 @@ import json
 import math
 from pathlib import Path
 
-from overnight_eval import _center, _prf, load_split, optimum_threshold, strongest_metrics
+from experiments.overnight_eval import _center, _prf, load_split, optimum_threshold, strongest_metrics
 
 ROOT = Path("local-data")
 
@@ -59,7 +59,7 @@ def live(split):
 
 
 if __name__ == "__main__":
-    from candidate_rank import fit_predict
+    from experiments.candidate_rank import fit_predict
 
     groups, frames = live("val")
     _, train = live("train")

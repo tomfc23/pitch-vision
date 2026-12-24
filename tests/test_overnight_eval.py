@@ -29,7 +29,7 @@ def _make_split(tmp_path):
 
 
 def test_load_split_uses_reports_and_ball_class_only(tmp_path):
-    from overnight_eval import load_split
+    from experiments.overnight_eval import load_split
 
     root, matches = _make_split(tmp_path)
     split = load_split("val", root, matches)
@@ -43,7 +43,7 @@ def test_load_split_uses_reports_and_ball_class_only(tmp_path):
 
 
 def test_load_split_refuses_missing_labels_and_wrong_report_count(tmp_path):
-    from overnight_eval import load_split
+    from experiments.overnight_eval import load_split
 
     root, matches = _make_split(tmp_path)
     (root / "reports" / "val-0.json").write_text(json.dumps({"frames": 1}))
@@ -63,7 +63,7 @@ def test_load_split_refuses_missing_labels_and_wrong_report_count(tmp_path):
 def test_predict_images_chunks_explicitly_and_forces_offline(tmp_path, monkeypatch):
     import sys
     import types
-    import overnight_eval
+    import experiments.overnight_eval as overnight_eval
 
     weights = tmp_path / "weights.pt"
     weights.write_bytes(b"local")
@@ -103,7 +103,7 @@ def test_predict_images_chunks_explicitly_and_forces_offline(tmp_path, monkeypat
 
 
 def test_strongest_center_metrics_count_wrong_and_extra_boxes(tmp_path):
-    from overnight_eval import strongest_metrics
+    from experiments.overnight_eval import strongest_metrics
 
     frames = {
         "a__h1__00": {"boxes": [[40.0, 20.0, 60.0, 40.0]]},  # centre 50,30
@@ -130,7 +130,7 @@ def test_strongest_center_metrics_count_wrong_and_extra_boxes(tmp_path):
 
 
 def test_optimum_threshold_is_pooled_and_prefers_higher_on_ties():
-    from overnight_eval import optimum_threshold
+    from experiments.overnight_eval import optimum_threshold
 
     frames = {
         "pos": {"boxes": [[0, 0, 4, 4]]},
@@ -149,7 +149,7 @@ def test_optimum_threshold_is_pooled_and_prefers_higher_on_ties():
 
 
 def test_all_candidate_ap50_uses_iou_and_confidence_order():
-    from overnight_eval import ap50
+    from experiments.overnight_eval import ap50
 
     frames = {
         "a": {"boxes": [[0, 0, 10, 10]]},
@@ -164,7 +164,7 @@ def test_all_candidate_ap50_uses_iou_and_confidence_order():
 
 
 def test_cli_requires_threshold_on_test_and_refuses_existing_output(tmp_path):
-    from overnight_eval import main
+    from experiments.overnight_eval import main
 
     out = tmp_path / "out.json"
     with pytest.raises(SystemExit):
@@ -175,8 +175,8 @@ def test_cli_requires_threshold_on_test_and_refuses_existing_output(tmp_path):
 
 
 def test_cli_saves_reusable_predictions_and_metrics(tmp_path, monkeypatch):
-    import overnight_eval
-    from overnight_eval import main
+    import experiments.overnight_eval as overnight_eval
+    from experiments.overnight_eval import main
 
     root, matches = _make_split(tmp_path)
     out = tmp_path / "val.json"

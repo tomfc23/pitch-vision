@@ -53,8 +53,8 @@ def _fixture(tmp_path):
 
 
 def test_compare_reports_groups_thresholds_and_paired_hits(tmp_path):
-    from overnight_compare import compare
-    from overnight_eval import load_split
+    from experiments.overnight_compare import compare
+    from experiments.overnight_eval import load_split
 
     root, matches, frame_types_path, baseline, candidate = _fixture(tmp_path)
     frame_types = json.loads(frame_types_path.read_text())
@@ -105,8 +105,8 @@ def test_compare_reports_groups_thresholds_and_paired_hits(tmp_path):
 ])
 def test_compare_rejects_mismatched_result_metadata(
         tmp_path, field, value, message):
-    from overnight_compare import compare
-    from overnight_eval import load_split
+    from experiments.overnight_compare import compare
+    from experiments.overnight_eval import load_split
 
     root, matches, frame_types_path, baseline, candidate = _fixture(tmp_path)
     frames = {
@@ -120,8 +120,8 @@ def test_compare_rejects_mismatched_result_metadata(
 
 
 def test_compare_rejects_mismatched_prediction_keys_and_missing_types(tmp_path):
-    from overnight_compare import compare
-    from overnight_eval import load_split
+    from experiments.overnight_compare import compare
+    from experiments.overnight_eval import load_split
 
     root, matches, frame_types_path, baseline, candidate = _fixture(tmp_path)
     frames = {
@@ -147,7 +147,7 @@ def test_compare_rejects_mismatched_prediction_keys_and_missing_types(tmp_path):
 
 
 def test_compare_rejects_missing_label_frame_and_invalid_type(tmp_path):
-    from overnight_compare import compare
+    from experiments.overnight_compare import compare
 
     _, _, frame_types_path, baseline, candidate = _fixture(tmp_path)
     types = json.loads(frame_types_path.read_text())
@@ -165,8 +165,8 @@ def test_compare_rejects_missing_label_frame_and_invalid_type(tmp_path):
 
 
 def test_cli_prints_json_with_two_paths(tmp_path, monkeypatch, capsys):
-    import overnight_compare
-    from overnight_eval import load_split
+    import experiments.overnight_compare as overnight_compare
+    from experiments.overnight_eval import load_split
 
     root, matches, frame_types_path, baseline, candidate = _fixture(tmp_path)
     base_path = tmp_path / "base.json"

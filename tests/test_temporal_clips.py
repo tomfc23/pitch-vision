@@ -7,8 +7,8 @@ import types
 import numpy as np
 import pytest
 
-import temporal_clips
-import temporal_train
+import experiments.temporal_clips as temporal_clips
+import experiments.temporal_train as temporal_train
 
 
 def _write_clip(root, clip_id, clip_marker=0, count=5):
@@ -166,7 +166,7 @@ def test_predict_heatmap_peak_scaling_and_training_normalization_parity():
 
 def test_load_heatmap_reads_raw_state_dict_and_sibling_metadata(tmp_path, monkeypatch):
     import torch
-    from temporal_net import BallHeatmap
+    from experiments.temporal_net import BallHeatmap
 
     folder = tmp_path / "run"
     folder.mkdir()

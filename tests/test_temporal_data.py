@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-import temporal_data
+import experiments.temporal_data as temporal_data
 
 
 def _encode_raw(path, colors, rate=25):

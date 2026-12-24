@@ -3,7 +3,7 @@ import math
 import pytest
 import torch
 
-from temporal_net import BallHeatmap, heatmap_loss, heatmap_target
+from experiments.temporal_net import BallHeatmap, heatmap_loss, heatmap_target
 
 
 @pytest.mark.parametrize("channels", [3, 9])

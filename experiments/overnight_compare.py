@@ -4,7 +4,7 @@ import json
 import math
 from pathlib import Path
 
-from overnight_eval import FIXED_THRESHOLD, load_split, strongest_metrics
+from experiments.overnight_eval import FIXED_THRESHOLD, load_split, strongest_metrics
 
 FRAME_TYPES_PATH = Path("local-data/frame-types.json")
 ROOT = Path("local-data/indexed-30")

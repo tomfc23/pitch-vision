@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-import overnight_eval
-import temporal_train
+import experiments.overnight_eval as overnight_eval
+import experiments.temporal_train as temporal_train
 
 
 def _write_frame(root, stem, value=40, height=192, width=192):

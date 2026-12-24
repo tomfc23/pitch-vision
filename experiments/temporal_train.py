@@ -8,10 +8,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from overnight_eval import (
+from experiments.overnight_eval import (
     FIXED_THRESHOLD, load_split, optimum_threshold, strongest_metrics,
 )
-from temporal_net import BallHeatmap, heatmap_loss, heatmap_target
+from experiments.temporal_net import BallHeatmap, heatmap_loss, heatmap_target
 
 CROP = 192
 JITTER = 32
