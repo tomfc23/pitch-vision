@@ -34,11 +34,11 @@ These are separate component results. The eight-class run is historical. Trainin
 Caveats:
 - CPU-only benchmark (AMD Ryzen 5 PRO 4650U, no CUDA); wall times are not comparable to GPU runs.
 - Clips come from held-out test-split matches; Team 0/1 are anonymous per-clip kit clusters.
-- Current runtime test suite: `38 passed` (`.venv/bin/python -m pytest -q`).
+- Current runtime test suite: `40 passed` (`uv run pytest -q`).
 
 ## Offline tracking and possession
 
-After running the indexed detector, use `.venv/bin/python possession.py indexed.jsonl tracked.jsonl` to add ball positions, offline kit teams and touch-to-possession estimates. Supply `--frames N` with the total source frame count to count skipped footage. See [rules, output and benchmark](docs/possession.md). Team numbers are anonymous kit groups.
+After running the indexed detector, use `uv run python possession.py indexed.jsonl tracked.jsonl` to add ball positions, offline kit teams and touch-to-possession estimates. Supply `--frames N` with the total source frame count to count skipped footage. See [rules, output and benchmark](docs/possession.md). Team numbers are anonymous kit groups.
 
 The pipeline uses the [normalized Kaggle gate](docs/gate-retrain.md) (`weights/track_gate_v2_normalized.pt`) with automatic hard-cut detection, one-second gate sampling and smoothing by default. See [camera-gate](docs/camera-gate.md).
 
@@ -49,7 +49,7 @@ This workspace has a CPU `.venv` and private `weights/` directory. Keep the weig
 ```sh
 uv venv --python 3.12
 uv pip install --torch-backend cpu -r requirements.txt pytest
-.venv/bin/python -m pytest -q
+uv run pytest -q
 ```
 
 The default gate runs in PyTorch on normalized inputs. The old `weights/track_gate_v1.pt` and `weights/gate.onnx` remain for rollback and are not selected automatically.
@@ -57,9 +57,9 @@ The default gate runs in PyTorch on normalized inputs. The old `weights/track_ga
 From the project root, choose **one** input form and a new output filename. The first example requires a single continuous camera shot. For an entire half supply the matching SoccerNet camera file and half number.
 
 ```sh
-.venv/bin/python pipeline.py shot.mp4 shot.jsonl
-.venv/bin/python pipeline.py shot.mp4 shot.jsonl --annotate   # also writes shot_annotated.mp4
-.venv/bin/python pipeline.py 1_720p.mkv half1.jsonl --cameras Labels-cameras.json --half 1
+uv run python pipeline.py shot.mp4 shot.jsonl
+uv run python pipeline.py shot.mp4 shot.jsonl --annotate   # also writes shot_annotated.mp4
+uv run python pipeline.py 1_720p.mkv half1.jsonl --cameras Labels-cameras.json --half 1
 ```
 
 The default pipeline uses the locally trained `yolo26s_ball_indexed.pt` at confidence 0.22557 and returns at most one ball per accepted frame; see [training and evaluation](docs/overnight.md). Use `--batch-size` (default 16) and `--role-stride` (default 5) to tune the batched detector buffer and `role5` decimation. On the ThinkPad prefix inference with `dev-job --name soccer-inference --memory 1500M --max-memory 2500M --` for the CPU setup. The CLI writes only accepted frames. A successful run can be empty if the gate rejects all shots. Discard incomplete output after a failed run.
