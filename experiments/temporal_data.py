@@ -10,8 +10,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from kaggle.tracking.build_class_dataset import frame_start_ms, video_timestamps
-
 HEIGHT, WIDTH = 720, 1280
 FRAME_STEP = 0.04
 GAP_TOLERANCE = 0.01
@@ -19,6 +17,28 @@ MATCH_DIFF = 8.0
 CUT_DIFF = 50.0
 VIDEO_RE = re.compile(r"^(.+)__(1|2)_720p\.mkv$")
 STEM_RE = re.compile(r"^(.*)__h([12])__(\d+)$")
+
+
+def frame_start_ms(ms):
+    """25 fps frame interval start containing the annotated millisecond."""
+    return 40 * (ms // 40)
+
+
+def video_timestamps(video):
+    """One packet per picture in the SoccerNet MKVs; sort B-frames into display order."""
+    probe = subprocess.run([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+        "packet=pts_time:stream=r_frame_rate", "-of", "json", str(video)
+    ], capture_output=True)
+    if probe.returncode or probe.stderr:
+        raise ValueError(f"cannot index {video}: {probe.stderr.decode(errors='replace')[:200]}")
+    data = json.loads(probe.stdout)
+    if not data.get("streams") or data["streams"][0]["r_frame_rate"] != "25/1":
+        raise ValueError(f"expected 25 fps video: {video}")
+    times = sorted(float(packet["pts_time"]) for packet in data["packets"])
+    if not times or len(set(times)) != len(times):
+        raise ValueError(f"missing or duplicate timestamps: {video}")
+    return times
 
 
 def read_triplet(video, times, index):
