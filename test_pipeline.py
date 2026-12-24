@@ -17,11 +17,13 @@ def test_shots_end_at_cut_and_skip_rejected_frames():
         box = [0, 0, 10, 20, .9, 0]
         return [np.array([box], dtype=np.float32)] * 3
 
-    rows = list(process(frames, [120, 160], Gate(), detect))
+    rows = list(process(frames, [120, 160], Gate(), detect, role_stride=1))
     assert [r["frame"] for r in rows] == [0, 1, 2, 4, 5, 6]
     assert rows[2]["shot"] == 0 and rows[-1]["shot"] == 2
     assert rows[2]["people"][0]["role"] == "player"
     assert rows[2]["people"][0]["team"] is None
+    assert len(rows[2]["people"][0]["kit_rgb"]) == 3
+    assert all(isinstance(v, float) for v in rows[2]["people"][0]["kit_rgb"])
     assert rows[2]["balls"][0]["xyxy"] == [0, 0, 10, 20]
     assert len(rows[4]["people"]) == len(rows[1]["people"])
 
@@ -50,29 +52,42 @@ def test_confirmed_ball_never_becomes_a_person_track():
     balls = boxes[[0, 2]].copy()
     balls[0, :4] = [180, 324, 191, 334]
     gate = SimpleNamespace(decide=lambda samples: {"keep": True})
-    rows = list(process([frame] * 4, [], gate, lambda f: (boxes, roles, balls)))
+    rows = list(process([frame] * 4, [], gate, lambda f: (boxes, roles, balls),
+                        role_stride=1))
     assert sorted(p["xyxy"][0] for p in rows[-1]["people"]) == [100, 300]
     assert len(rows[-1]["balls"]) == 2
 
 
-def test_kit_clusters_and_keeper_position_exclude_referees():
-    from pipeline import Kits
+def test_exclude_balls_works_without_role5_detections():
+    from pipeline import exclude_balls
 
-    frame = np.zeros((20, 120, 3), np.uint8)
-    frame[:, :60, 0] = 255
-    frame[:, 60:, 2] = 255
-    people = [dict(role=role, xyxy=[x, 0, x+8, 20])
-              for role, x in [("player", 10), ("player", 90), ("referee", 20),
-                              ("goalkeeper", 0)]]
-    kits = Kits()
-    for _ in range(10):
-        kits.assign(frame, people)
-    a, b, ref, keeper = [p["team"] for p in people]
-    assert {a, b} == {0, 1} and ref is None and keeper == a
-    kits.assign(frame, people[2:])
-    assert people[-1]["team"] is None
-    Kits().assign(frame, people)
-    assert all(p["team"] is None for p in people)
+    boxes = np.array([[100, 100, 112, 112, .9, 0],
+                      [300, 300, 312, 312, .9, 0]], dtype=np.float32)
+    roles = np.empty((0, 6), dtype=np.float32)
+    balls = np.array([[100, 100, 112, 112, .9, 0]], dtype=np.float32)
+    kept = exclude_balls(boxes, roles, balls)
+    assert kept[:, 0].tolist() == [300.0]
+
+
+def test_process_emits_kit_rgb_only_for_player_crops():
+    from pipeline import process
+    from types import SimpleNamespace
+
+    frame = np.zeros((40, 80, 3), np.uint8)
+    frame[:, :40, 2] = 255
+    boxes = np.array([[5, 5, 25, 35, .9, 0],
+                      [45, 5, 65, 35, .9, 0]], dtype=np.float32)
+    roles = boxes.copy()
+    roles[0, 5] = 0
+    roles[1, 5] = 2  # referee
+    empty = np.empty((0, 6), dtype=np.float32)
+    gate = SimpleNamespace(decide=lambda samples: {"keep": True})
+    rows = list(process([frame] * 4, [], gate,
+                        lambda f: (boxes, roles, empty), role_stride=1))
+    players, referee = rows[-1]["people"]
+    assert players["role"] == "player" and referee["role"] == "referee"
+    assert len(players["kit_rgb"]) == 3 and referee["kit_rgb"] is None
+    assert players["team"] is None and referee["team"] is None
 
 
 def test_invalid_input_is_rejected(tmp_path):
@@ -294,7 +309,9 @@ def test_cli_defaults_to_normalized_gate(tmp_path, monkeypatch):
     pipeline.main()
     assert seen == {"path": Path("weights/track_gate_v2_normalized.pt"),
                     "normalize": True,
-                    "ball_threshold": pipeline.BALL_CONFIDENCE}
+                    "ball_threshold": pipeline.BALL_CONFIDENCE,
+                    "batch_size": 16,
+                    "role_stride": 5}
 
 
 @pytest.mark.parametrize("flag", ["--gate-normalize", "--periodic-gate"])
@@ -332,3 +349,165 @@ def test_video_frames_tolerates_small_container_count_mismatch(monkeypatch):
 
     monkeypatch.setattr(pipeline.cv2, "VideoCapture", FakeCapture)
     assert len(list(pipeline.video_frames("fake.mkv"))) == 7
+
+
+def test_detectors_batches_identically_and_skips_role_frames(tmp_path, monkeypatch):
+    import sys
+    import types
+    from pipeline import BALL_WEIGHTS, ROLES, detectors
+
+    for name in ["yolo26s_person.pt", "yolo26s_role5_broadcast.pt", BALL_WEIGHTS]:
+        (tmp_path / name).write_bytes(b"")
+    names = {
+        str(tmp_path / "yolo26s_person.pt"): {0: "person"},
+        str(tmp_path / "yolo26s_role5_broadcast.pt"): dict(enumerate(ROLES)),
+        str(tmp_path / BALL_WEIGHTS): {0: "ball"},
+    }
+    calls = []
+
+    class FakeYOLO:
+        def __init__(self, path):
+            self.path = path
+            self.names = names[path]
+
+        def predict(self, source, imgsz, conf, verbose):
+            frames = source if isinstance(source, list) else [source]
+            calls.append((self.path, len(frames)))
+            results = []
+            for frame in frames:
+                value = int(frame[0, 0, 0])
+                score = np.float32(.9 if value < 5 else .2)
+                scores = np.array([[0, 0, value + 1, 2, score, 0]], dtype=np.float32)
+
+                def make(s=scores, c=conf):
+                    return types.SimpleNamespace(
+                        cpu=lambda: types.SimpleNamespace(
+                            numpy=lambda: s[s[:, 4] > c]))
+
+                results.append(types.SimpleNamespace(
+                    boxes=types.SimpleNamespace(data=make())))
+            return results
+
+    monkeypatch.setitem(sys.modules, "ultralytics", types.SimpleNamespace(YOLO=FakeYOLO))
+    detect = detectors(tmp_path)
+    f1 = np.full((4, 4, 3), 1, np.uint8)
+    f2 = np.full((4, 4, 3), 6, np.uint8)
+    single1, single2 = detect(f1), detect(f2)
+    batch = detect([f1, f2])
+    for a, b in zip(single1, batch[0]):
+        np.testing.assert_array_equal(a, b)
+    for a, b in zip(single2, batch[1]):
+        np.testing.assert_array_equal(a, b)
+
+    calls.clear()
+    masked = detect([f1, f2], [False, True])
+    assert len(masked[0][1]) == 0
+    for a, b in zip(single2, masked[1]):
+        np.testing.assert_array_equal(a, b)
+    assert calls[:2] == [(str(tmp_path / "yolo26s_person.pt"), 2),
+                         (str(tmp_path / "yolo26s_role5_broadcast.pt"), 1)]
+    assert calls[2] == (str(tmp_path / BALL_WEIGHTS), 2)
+
+
+def test_process_batches_within_segment_preserving_order(monkeypatch):
+    import pipeline
+    from types import SimpleNamespace
+
+    class Tracker:
+        def update_with_detections(self, detections):
+            ids = np.arange(len(detections.xyxy), dtype=float)
+            return SimpleNamespace(xyxy=detections.xyxy, tracker_id=ids)
+
+    monkeypatch.setattr(pipeline, "make_tracker", Tracker)
+    frames = [np.full((40, 60, 3), i, np.uint8) for i in range(10)]
+    gate = SimpleNamespace(decide=lambda samples: {"keep": True})
+
+    def make_detect(batches):
+        def detect(batch, role_mask):
+            batches.append(([int(frame[0, 0, 0]) for frame in batch], list(role_mask)))
+            results = []
+            for frame, want in zip(batch, role_mask):
+                x = float(frame[0, 0, 0])
+                boxes = np.array([[x, 0, x + 10, 20, .9, 0]], dtype=np.float32)
+                empty = np.empty((0, 6), dtype=np.float32)
+                results.append((boxes, empty, empty))
+            return results
+        return detect
+
+    batched = []
+    rows = list(pipeline.process(frames, [], gate, make_detect(batched), batch_size=4))
+    assert [len(batch) for batch, _ in batched] == [4, 4, 2]
+    assert all(mask == [value % 5 == 0 for value in batch]
+               for batch, mask in batched)
+    assert [row["frame"] for row in rows] == list(range(10))
+    assert [row["people"][0]["xyxy"][0] for row in rows] == [float(i) for i in range(10)]
+    assert [row["people"][0]["id"] for row in rows] == [0] * 10
+
+    single = []
+    assert list(pipeline.process(frames, [], gate, make_detect(single), batch_size=1)) == rows
+    assert [len(batch) for batch, _ in single] == [1] * 10
+
+
+def test_role5_stride_uses_majority_vote_and_nulls_unmatched_tracks(monkeypatch):
+    import pipeline
+    from types import SimpleNamespace
+
+    class Tracker:
+        def update_with_detections(self, detections):
+            ids = np.arange(len(detections.xyxy), dtype=float)
+            return SimpleNamespace(xyxy=detections.xyxy, tracker_id=ids)
+
+    monkeypatch.setattr(pipeline, "make_tracker", Tracker)
+    frames = [np.full((40, 80, 3), i, np.uint8) for i in range(15)]
+    for frame in frames:
+        frame[:, :40, 2] = 255
+    gate = SimpleNamespace(decide=lambda samples: {"keep": True})
+    seen_masks = []
+
+    def detect(batch, role_mask):
+        seen_masks.extend(role_mask)
+        results = []
+        for frame, want in zip(batch, role_mask):
+            boxes = np.array([[5, 5, 25, 35, .9, 0],
+                              [45, 5, 65, 35, .9, 0]], dtype=np.float32)
+            empty = np.empty((0, 6), dtype=np.float32)
+            roles = empty
+            if want:
+                class_id = 2 if int(frame[0, 0, 0]) == 5 else 0
+                roles = np.array([[5, 5, 25, 35, .9, class_id]], dtype=np.float32)
+            results.append((boxes, roles, empty))
+        return results
+
+    rows = list(pipeline.process(frames, [], gate, detect, batch_size=4, role_stride=5))
+    assert seen_masks == [i % 5 == 0 for i in range(15)]
+    assert [row["frame"] for row in rows] == list(range(15))
+    for row in rows:
+        assert [p["role"] for p in row["people"]] == ["player", None]
+        assert len(row["people"][0]["kit_rgb"]) == 3
+        assert row["people"][1]["kit_rgb"] is None
+
+
+def test_cli_passes_batch_and_role_stride_options(tmp_path, monkeypatch):
+    import sys
+    import pipeline
+
+    output = tmp_path / "out.jsonl"
+    seen = {}
+
+    class FakeGate:
+        def __init__(self, path, **kwargs):
+            pass
+
+    def fake_process(frames, ends, gate, detect, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(pipeline, "TrackGate", FakeGate)
+    monkeypatch.setattr(pipeline, "detectors", lambda *args: None)
+    monkeypatch.setattr(pipeline, "video_frames", lambda path: iter(()))
+    monkeypatch.setattr(pipeline, "process", fake_process)
+    monkeypatch.setattr(sys, "argv", [
+        "pipeline.py", "video.mp4", str(output), "--batch-size", "4", "--role-stride", "2"])
+    pipeline.main()
+    assert seen == {"ball_threshold": pipeline.BALL_CONFIDENCE,
+                    "batch_size": 4, "role_stride": 2}

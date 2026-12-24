@@ -15,10 +15,11 @@ def test_offline_summary_separates_unseen_and_unknown(tmp_path):
     args = [str(src), str(dst), "--frames", "10"]
     result = main(args)
     assert result == dict(processed=6, skipped=4, observed=5, interpolated=1,
-                          missing=0, longest_gap=0, unknown=5, teams=[1, 0])
+                          missing=0, longest_gap=0, unknown=2, teams=[4, 0])
     output = [json.loads(line) for line in dst.read_text().splitlines()]
     assert [r["frame"] for r in output] == [1, 2, 3, 4, 5, 7]
-    assert output[3]["possession"] is None and output[3]["balls"] == []
+    assert output[3]["possession"] == {"id": 7, "team": 0}
+    assert output[3]["balls"] == []
     with pytest.raises(FileExistsError):
         main(args)
 

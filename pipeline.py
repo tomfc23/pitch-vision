@@ -1,6 +1,7 @@
 """Offline SoccerNet broadcast inference, one 25 fps half or uncut shot per call."""
 
 import argparse
+import inspect
 import json
 import os
 from itertools import groupby
@@ -9,7 +10,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import supervision as sv
-from sklearn.cluster import KMeans
 
 from gate import periodic
 from gate.infer import TrackGate
@@ -19,6 +19,8 @@ from tracking.tracker import make_tracker
 ROLES = ["player", "goalkeeper", "referee", "staff", "ball"]
 BALL_WEIGHTS = "yolo26s_ball_indexed.pt"
 BALL_CONFIDENCE = 0.22557327151298523
+ROLE_STRIDE = 5
+BATCH_SIZE = 16
 
 
 def exclude_balls(boxes, roles, balls):
@@ -53,41 +55,37 @@ def match_roles(boxes, detections):
     return result
 
 
-class Kits:
-    def __init__(self):
-        self.samples = []
-        self.model = None
+def _empty_roles():
+    return np.empty((0, 6), dtype=np.float32)
 
-    def assign(self, frame, people):
-        players, colors = [], []
-        for p in people:
-            p["team"] = None
-            if p["role"] == "player":
-                x, y, right, bottom = map(int, p["xyxy"])
-                crop = frame[max(y, 0):bottom, max(x, 0):right]
-                if min(crop.shape[:2]) >= 3:
-                    players.append(p)
-                    colors.append(rgb_feature(crop[:, :, ::-1]))
-        if not players:
-            return
-        # shortcut: freeze the first fit for stable IDs; revisit with full-half benchmarks.
-        if self.model is None:
-            self.samples.extend(colors)
-            self.samples = self.samples[-200:]
-            if len(self.samples) < 20 or len(np.unique(self.samples, axis=0)) < 2:
-                return
-            self.model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(self.samples)
-        positions = [[], []]
-        for p, cluster in zip(players, self.model.predict(colors)):
-            p["team"] = int(cluster)
-            positions[cluster].append(sum(p["xyxy"][::2]) / 2)
-        if all(positions):
-            centers = np.array([np.mean(xs) for xs in positions])
-            for p in people:
-                if p["role"] == "goalkeeper":
-                    distances = abs(centers - sum(p["xyxy"][::2]) / 2)
-                    if distances[0] != distances[1]:
-                        p["team"] = int(distances.argmin())
+
+def _call_detect(detect, frames, role_mask):
+    """Call detect batched, falling back to per-frame callables used by clients."""
+    try:
+        signature = inspect.signature(detect)
+    except (TypeError, ValueError):
+        signature = None
+    if signature is not None:
+        try:
+            signature.bind(frames, role_mask)
+        except TypeError:
+            pass
+        else:
+            return list(detect(frames, role_mask))
+        parameters = list(signature.parameters.values())
+        if parameters and parameters[0].name in ("frame", "image", "img"):
+            outputs = []
+            for frame, want in zip(frames, role_mask):
+                boxes, roles, balls = detect(frame)
+                outputs.append((boxes, roles if want else _empty_roles(), balls))
+            return outputs
+    outputs = detect(frames)
+    if (isinstance(outputs, tuple) and len(outputs) == 3
+            and all(isinstance(item, np.ndarray) for item in outputs)):
+        return [(boxes, roles if want else _empty_roles(), balls)
+                for (boxes, roles, balls), want in zip(
+                    (detect(frame) for frame in frames), role_mask)]
+    return list(outputs)
 
 
 def video_frames(path):
@@ -108,32 +106,64 @@ def video_frames(path):
         video.release()
 
 
-def process(frames, ends_ms, gate, detect, ball_threshold=None):
-    kits = Kits()
+def process(frames, ends_ms, gate, detect, ball_threshold=None,
+            batch_size=BATCH_SIZE, role_stride=ROLE_STRIDE):
+    if batch_size < 1 or role_stride < 1:
+        raise ValueError("batch_size and role_stride must be positive")
+    votes = {}
 
-    def emit(shot, index, frame, tracker):
-        boxes, roles, balls = detect(frame)
-        if ball_threshold is None:
-            track_balls = output_balls = balls
-        else:
-            track_balls = balls[balls[:, 4] >= max(.17, ball_threshold)]
-            kept = balls[balls[:, 4] >= ball_threshold]
-            output_balls = kept[[kept[:, 4].argmax()]] if len(kept) else kept
-        boxes = exclude_balls(boxes, roles, track_balls)
-        tracks = tracker.update_with_detections(sv.Detections(
-            xyxy=boxes[:, :4], confidence=boxes[:, 4], class_id=boxes[:, 5].astype(int)))
-        matched = match_roles(tracks.xyxy, roles)
-        people = [dict(id=int(tid), xyxy=box.tolist(), role=role)
-                  for tid, box, role in zip(tracks.tracker_id, tracks.xyxy, matched)]
-        kits.assign(frame, people)
-        return dict(frame=index, shot=shot, people=people,
-                    balls=[dict(xyxy=b[:4].tolist(), confidence=float(b[4])) for b in output_balls])
+    def majority(shot, tid):
+        counts = votes.get((shot, tid))
+        return max(counts, key=counts.get) if counts else None
+
+    def flush(tracker, items):
+        role_mask = [index % role_stride == 0 for _, index, _ in items]
+        results = _call_detect(detect, [frame for _, _, frame in items], role_mask)
+        for (shot, index, frame), (boxes, roles, balls), want_roles in zip(
+                items, results, role_mask):
+            if not want_roles:
+                roles = _empty_roles()
+            if ball_threshold is None:
+                track_balls = output_balls = balls
+            else:
+                track_balls = balls[balls[:, 4] >= max(.17, ball_threshold)]
+                kept = balls[balls[:, 4] >= ball_threshold]
+                output_balls = kept[[kept[:, 4].argmax()]] if len(kept) else kept
+            boxes = exclude_balls(boxes, roles, track_balls)
+            tracks = tracker.update_with_detections(sv.Detections(
+                xyxy=boxes[:, :4], confidence=boxes[:, 4], class_id=boxes[:, 5].astype(int)))
+            matched = match_roles(tracks.xyxy, roles)
+            for tid, role in zip(tracks.tracker_id, matched):
+                if role is not None:
+                    key = (shot, int(tid))
+                    counts = votes.setdefault(key, {})
+                    counts[role] = counts.get(role, 0) + 1
+            people = []
+            for tid, box in zip(tracks.tracker_id, tracks.xyxy):
+                role = majority(shot, int(tid))
+                kit_rgb = None
+                if role == "player":
+                    x, y, right, bottom = map(int, box)
+                    crop = frame[max(y, 0):bottom, max(x, 0):right]
+                    if min(crop.shape[:2]) >= 3:
+                        kit_rgb = [float(v) for v in rgb_feature(crop[:, :, ::-1])]
+                people.append(dict(id=int(tid), xyxy=box.tolist(), role=role,
+                                   team=None, kit_rgb=kit_rgb))
+            yield dict(frame=index, shot=shot, people=people,
+                       balls=[dict(xyxy=b[:4].tolist(), confidence=float(b[4]))
+                              for b in output_balls])
 
     for _, segment in groupby(periodic.segments(frames, ends_ms, gate),
                               lambda item: item[0]):
         tracker = make_tracker()
+        batch = []
         for _, shot, index, frame in segment:
-            yield emit(shot, index, frame, tracker)
+            batch.append((shot, index, frame))
+            if len(batch) >= batch_size:
+                yield from flush(tracker, batch)
+                batch = []
+        if batch:
+            yield from flush(tracker, batch)
 
 
 def detectors(root):
@@ -157,9 +187,43 @@ def detectors(root):
             raise ValueError(f"Unexpected classes for {path}: {model.names}")
         models.append((model, size, confidence))
 
-    def detect(frame):
-        return [model.predict(frame, imgsz=size, conf=conf, verbose=False)[0].boxes.data.cpu().numpy()
-                for model, size, conf in models]
+    def predict(model, frames, size, conf):
+        results = model.predict(frames, imgsz=size, conf=conf, verbose=False)
+        arrays = []
+        for result in results:
+            data = result.boxes.data.cpu().numpy()
+            arrays.append(data if data.size else np.empty((0, 6), dtype=np.float32))
+        return arrays
+
+    def detect(frames, role_mask=None):
+        single = not isinstance(frames, (list, tuple))
+        batch = [frames] if single else list(frames)
+        if not batch:
+            return []
+        if role_mask is None:
+            mask = [True] * len(batch)
+        elif isinstance(role_mask, (bool, np.bool_)):
+            mask = [bool(role_mask)] * len(batch)
+        else:
+            mask = [bool(value) for value in role_mask]
+            if len(mask) != len(batch):
+                raise ValueError("role_mask must match frames")
+        columns = []
+        for column, (model, size, conf) in enumerate(models):
+            if column == 1:
+                selected = [i for i, keep in enumerate(mask) if keep]
+                column_arrays = [_empty_roles() for _ in batch]
+                if selected:
+                    predicted = predict(model, [batch[i] for i in selected], size, conf)
+                    for i, data in zip(selected, predicted):
+                        column_arrays[i] = data
+                columns.append(column_arrays)
+            else:
+                columns.append(predict(model, batch, size, conf))
+        results = [tuple(columns[column][i] for column in range(len(models)))
+                   for i in range(len(batch))]
+        return results[0] if single else results
+
     return detect
 
 
@@ -170,9 +234,13 @@ def main():
     parser.add_argument("--weights", type=Path, default=Path("weights"))
     parser.add_argument("--cameras", type=Path)
     parser.add_argument("--half", choices=["1", "2"])
+    parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
+    parser.add_argument("--role-stride", type=int, default=ROLE_STRIDE)
     args = parser.parse_args()
     if bool(args.half) != bool(args.cameras):
         parser.error("Supply both --cameras and --half for a full half")
+    if args.batch_size < 1 or args.role_stride < 1:
+        parser.error("--batch-size and --role-stride must be positive")
     ends = []
     if args.cameras:
         annotations = json.loads(args.cameras.read_text())["annotations"]
@@ -184,7 +252,8 @@ def main():
     detect = detectors(args.weights)
     with args.output.open("x") as output:
         for row in process(video_frames(args.video), ends, gate, detect,
-                           ball_threshold=BALL_CONFIDENCE):
+                           ball_threshold=BALL_CONFIDENCE,
+                           batch_size=args.batch_size, role_stride=args.role_stride):
             print(json.dumps(row, allow_nan=False), file=output)
 
 

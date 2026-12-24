@@ -90,7 +90,7 @@ def test_missing_or_ambiguous_evidence_resets():
         None, None, None, None, None, {"id": 7, "team": 0}]
 
 
-def test_interpolated_frame_resets_and_never_credits():
+def test_interpolated_maintains_run_but_never_credits():
     seq = [tracked(0, NEAR, people=[person(7, PERSON)]),
            tracked(1, NEAR, people=[person(7, PERSON)]),
            tracked(2, NEAR, source="interpolated", people=[person(7, PERSON)]),
@@ -98,12 +98,21 @@ def test_interpolated_frame_resets_and_never_credits():
            tracked(4, NEAR, people=[person(7, PERSON)]),
            tracked(5, NEAR, people=[person(7, PERSON)])]
     out = list(assign(seq))
-    assert all(r["possession"] is None for r in out[:5])
+    # Interpolated frame preserves the two-frame run without incrementing it.
+    assert all(r["possession"] is None for r in out[:3])
+    assert out[3]["possession"] == {"id": 7, "team": 0}
+    assert out[4]["possession"] == {"id": 7, "team": 0}
     assert out[5]["possession"] == {"id": 7, "team": 0}
 
     # Three interpolated frames are never credited.
     rows = [tracked(i, NEAR, source="interpolated", people=[person(7, PERSON)]) for i in range(3)]
     assert all(r["possession"] is None for r in list(assign(rows)))
+
+    # An interpolated frame cannot advance a one-frame run to a touch.
+    seq = [tracked(0, NEAR, people=[person(7, PERSON)]),
+           tracked(1, NEAR, source="interpolated", people=[person(7, PERSON)]),
+           tracked(2, NEAR, source="interpolated", people=[person(7, PERSON)])]
+    assert all(r["possession"] is None for r in list(assign(seq)))
 
 
 def test_cut_frame_gap_and_identity_or_team_change_reset():
@@ -140,3 +149,54 @@ def test_original_tracked_rows_not_mutated_and_kept_untouched():
     assert out[0]["extra"] == 5
     assert out[0]["possession"] is None
     assert "possession" not in row
+
+
+def test_pass_between_teammates_keeps_possession_and_updates_id():
+    rows = [tracked(i, NEAR, people=[person(7, PERSON, team=0)]) for i in range(3)]
+    rows += [tracked(i, NEAR, people=[person(8, PERSON, team=0)]) for i in range(3, 6)]
+    out = list(assign(rows))
+    assert out[2]["possession"] == {"id": 7, "team": 0}
+    # During the new touch run, team possession holds with the old last touch.
+    assert out[3]["possession"] == {"id": 7, "team": 0}
+    assert out[4]["possession"] == {"id": 7, "team": 0}
+    assert out[5]["possession"] == {"id": 8, "team": 0}
+
+
+def test_turnover_to_opponent_flips_possession_on_established_touch():
+    rows = [tracked(i, NEAR, people=[person(7, PERSON, team=0)]) for i in range(3)]
+    rows += [tracked(i, NEAR, people=[person(8, PERSON, team=1)]) for i in range(3, 6)]
+    out = list(assign(rows))
+    assert out[2]["possession"] == {"id": 7, "team": 0}
+    assert out[3]["possession"] == {"id": 7, "team": 0}
+    assert out[4]["possession"] == {"id": 7, "team": 0}
+    assert out[5]["possession"] == {"id": 8, "team": 1}
+
+
+def test_shot_cut_resets_maintained_possession():
+    rows = [tracked(i, NEAR, people=[person(7, PERSON, team=0)]) for i in range(3)]
+    rows += [tracked(i, NEAR, shot=1, people=[person(7, PERSON, team=0)]) for i in range(3, 6)]
+    out = list(assign(rows))
+    assert out[2]["possession"] == {"id": 7, "team": 0}
+    assert [r["possession"] for r in out[3:5]] == [None, None]
+    assert out[5]["possession"] == {"id": 7, "team": 0}
+
+
+def test_missing_ball_gap_holds_up_to_limit_then_resets():
+    rows = [tracked(i, NEAR, people=[person(7, PERSON, team=0)]) for i in range(3)]
+    # Frames 3..52 are 50 missing frames: possession holds.
+    rows += [tracked(i, None, people=[person(7, PERSON, team=0)]) for i in range(3, 53)]
+    # Frame 53 is the 51st missing frame: possession resets.
+    rows += [tracked(53, None, people=[person(7, PERSON, team=0)])]
+    out = list(assign(rows))
+    assert out[2]["possession"] == {"id": 7, "team": 0}
+    assert all(r["possession"] == {"id": 7, "team": 0} for r in out[3:53])
+    assert out[53]["possession"] is None
+
+
+def test_interpolated_ball_keeps_team_possession():
+    rows = [tracked(i, NEAR, people=[person(7, PERSON, team=0)]) for i in range(3)]
+    rows += [tracked(i, NEAR, source="interpolated", people=[]) for i in range(3, 5)]
+    out = list(assign(rows))
+    assert out[2]["possession"] == {"id": 7, "team": 0}
+    assert out[3]["possession"] == {"id": 7, "team": 0}
+    assert out[4]["possession"] == {"id": 7, "team": 0}

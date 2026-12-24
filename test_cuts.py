@@ -136,6 +136,43 @@ def test_manual_boundary_still_applies_at_short_stream_edges():
     assert [s for s, _, _ in result] == [0, 0, 1, 1]
 
 
+def test_pan_across_same_pitch_does_not_cut():
+    # Large pixel diff from a fast pan, but same grass colour distribution.
+    rng = np.random.default_rng(1)
+    tex = rng.integers(0, 120, (54, 200, 3), dtype=np.uint8)
+    tex[:, :, 1] += 90
+    tex[:, :, 2] += 30
+    frames = [tex[:, s : s + 96].copy() for s in (0, 0, 0, 60, 60, 60, 60)]
+    result = list(shots(frames))
+    assert [s for s, _, _ in result] == [0] * 7
+
+
+def test_textured_scene_cut_splits():
+    rng = np.random.default_rng(2)
+    grass = rng.integers(0, 80, (54, 96, 3), dtype=np.uint8)
+    grass[:, :, 1] += 120
+    crowd = rng.integers(0, 80, (54, 96, 3), dtype=np.uint8)
+    crowd[:, :, 2] += 160
+    frames = [grass, grass, grass, crowd, crowd, crowd, crowd]
+    result = list(shots(frames))
+    assert [s for s, _, _ in result] == [0, 0, 0, 1, 1, 1, 1]
+
+
+@pytest.mark.parametrize(
+    "cut_index,n",
+    [(1, 6), (2, 6), (3, 5), (4, 5)],
+)
+def test_textured_scene_cut_at_edges_never_auto_splits(cut_index, n):
+    rng = np.random.default_rng(3)
+    a = rng.integers(0, 80, (54, 96, 3), dtype=np.uint8)
+    a[:, :, 1] += 120
+    b = rng.integers(0, 80, (54, 96, 3), dtype=np.uint8)
+    b[:, :, 2] += 160
+    frames = [a if i < cut_index else b for i in range(n)]
+    result = list(shots(frames))
+    assert [s for s, _, _ in result] == [0] * n
+
+
 def test_generator_is_lazy_and_bounded():
     produced = []
     consumed = 0

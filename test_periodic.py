@@ -145,9 +145,9 @@ def test_blocks_provided_end_and_auto_cut_split_shots():
     # Provided end at frame 30, automatic cut at frame 10 inside the first second.
     raw = make_frames(60)
     for frame in raw[10:]:
-        frame[:] = 30
+        frame[:] = 40
     for frame in raw[30:]:
-        frame[:] = 60
+        frame[:] = 80
     gate = EchoGate([False, True, False, True, False])
     got = list(blocks(raw, [30 * 40], gate))
 

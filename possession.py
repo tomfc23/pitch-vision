@@ -1,13 +1,69 @@
 """Add ball tracks and conservative control estimates to 720p, 25 fps pipeline JSONL."""
 import argparse
 import json
+import math
 from pathlib import Path
+
+import numpy as np
+from sklearn.cluster import KMeans
 
 from ball_track import track
 from control import assign
 
 
+def _kit_rgb(person):
+    if person.get("role") != "player":
+        return None
+    kit = person.get("kit_rgb")
+    if (not isinstance(kit, (list, tuple)) or len(kit) != 3
+            or not all(type(v) in (int, float) and math.isfinite(v) for v in kit)):
+        return None
+    return kit
+
+
+def assign_kits(rows):
+    """Assign teams from one full-half 2-means fit; legacy rows keep their teams."""
+    samples = [_kit_rgb(person)
+               for row in rows for person in row.get("people", [])]
+    samples = [sample for sample in samples if sample is not None]
+    model = None
+    if len(samples) >= 2:
+        features = np.asarray(samples, dtype=np.float64)
+        if len(np.unique(features, axis=0)) >= 2:
+            model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features)
+    if model is None:
+        return rows
+    for row in rows:
+        for person in row.get("people", []):
+            kit = _kit_rgb(person)
+            if kit is not None:
+                person["team"] = int(model.predict(
+                    np.asarray([kit], dtype=np.float64))[0])
+    positions = [[], []]
+    for row in rows:
+        for person in row.get("people", []):
+            team = person.get("team")
+            xyxy = person.get("xyxy")
+            if (person.get("role") == "player" and type(team) is int and team in (0, 1)
+                    and isinstance(xyxy, (list, tuple)) and len(xyxy) == 4):
+                positions[team].append((xyxy[0] + xyxy[2]) / 2)
+    if all(positions):
+        centers = np.array([np.mean(xs) for xs in positions])
+        for row in rows:
+            for person in row.get("people", []):
+                xyxy = person.get("xyxy")
+                if (person.get("role") != "goalkeeper" or person.get("team") is not None
+                        or not isinstance(xyxy, (list, tuple)) or len(xyxy) != 4):
+                    continue
+                distances = abs(centers - (xyxy[0] + xyxy[2]) / 2)
+                if distances[0] != distances[1]:
+                    person["team"] = int(distances.argmin())
+    return rows
+
+
 def analyze(rows, output, frames=None):
+    rows = assign_kits([dict(row, people=[dict(p) for p in row.get("people", [])])
+                        for row in rows])
     counts = dict(processed=0, skipped=None, observed=0, interpolated=0,
                   missing=0, longest_gap=0, unknown=0, teams=[0, 0])
     previous, shot, gap = -1, None, 0
