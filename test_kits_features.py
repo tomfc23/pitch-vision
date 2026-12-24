@@ -53,3 +53,24 @@ def test_claret_vs_yellow_synthetic_crops_split_evenly_with_outlier_frames():
     assert claret_teams != yellow_teams
     assert all(p["team"] == teams[p["id"]]
                for row in out for p in row["people"])
+
+
+def test_white_vs_navy_with_neon_outlier_tracks_splits_cleanly():
+    white = [.92, .92, .92]
+    navy = [.06, .08, .22]
+    neon = [.1, 1.0, .2]
+    people = []
+    for j, kit in enumerate([white] * 10 + [navy] * 10 + [neon] * 2):
+        people.append(dict(id=j + 1, role="player", team=None,
+                           xyxy=[j * 20, 0, j * 20 + 10, 20], kit_rgb=kit))
+    rows = [dict(frame=frame, shot=0, balls=[],
+                 people=[dict(p) for p in people]) for frame in range(2)]
+
+    out = assign_kits(rows)
+    teams = [p["team"] for p in out[0]["people"]]
+    white_teams = set(teams[:10])
+    navy_teams = set(teams[10:20])
+    assert len(white_teams) == 1 and len(navy_teams) == 1
+    assert white_teams != navy_teams
+    counts = {t: teams.count(t) for t in (0, 1)}
+    assert min(counts.values()) >= .4 * len(teams)

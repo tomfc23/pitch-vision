@@ -25,7 +25,24 @@ def _kit_rgb(person):
 def _lab_feature(rgb):
     pixels = np.clip(np.asarray(rgb, dtype=np.float32), 0, 1).reshape(1, 1, 3)
     light, a, b = cv2.cvtColor(pixels, cv2.COLOR_RGB2LAB).reshape(3)
-    return np.array([0.25 * light, a, b], dtype=np.float64)
+    return np.array([light, a, b], dtype=np.float64)
+
+
+def _fit_tracks(features):
+    fit_idx = np.arange(len(features))
+    model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features[fit_idx])
+    while len(fit_idx) > 2:
+        counts = np.bincount(model.labels_, minlength=2)
+        small = int(np.argmin(counts))
+        if counts[small] >= .15 * len(fit_idx):
+            break
+        keep = model.labels_ != small
+        remaining = features[fit_idx[keep]]
+        if keep.sum() < 2 or len(np.unique(remaining, axis=0)) < 2:
+            break
+        fit_idx = fit_idx[keep]
+        model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features[fit_idx])
+    return model.predict(features)
 
 
 def assign_kits(rows):
@@ -38,14 +55,13 @@ def assign_kits(rows):
                 key = (row.get("shot"), person.get("id"))
                 samples.setdefault(key, []).append(_lab_feature(kit))
     medians = {key: np.median(values, axis=0) for key, values in samples.items()}
-    model = None
+    labels = {}
     if len(medians) >= 2:
         features = np.asarray(list(medians.values()), dtype=np.float64)
         if len(np.unique(features, axis=0)) >= 2:
-            model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features)
-    if model is None:
+            labels = {key: int(label) for key, label in zip(medians, _fit_tracks(features))}
+    if not labels:
         return rows
-    labels = {key: int(label) for key, label in zip(medians, model.labels_)}
     for row in rows:
         for person in row.get("people", []):
             key = (row.get("shot"), person.get("id"))
