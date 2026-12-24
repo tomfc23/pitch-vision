@@ -1,4 +1,4 @@
-# Soccer CV
+# Pitch Vision
 
 Track people in 25 fps football broadcasts, attach roles and anonymous kit colours, and emit ball candidates. [Architecture](docs/architecture.md) · [Remaining work](docs/roadmap.md)
 

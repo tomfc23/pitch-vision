@@ -142,7 +142,7 @@ def main():
                "licenses": [{"name": "other", "additionalInfo": "SoccerNet NDA, research use only"}],
                "description": "Shipping wide-vs-skip tracking gate: pretrained MobileNetV3-Small trained on "
                               "all 30 SoccerNet matches, per-shot decisions. See gate_config.json. Use with "
-                              "gate/infer.py from the soccer-cv repo."},
+                              "gate/infer.py from the pitch-vision repo."},
               open(out_dir / "dataset-metadata.json", "w"), indent=1)
     env = dict(os.environ)
     if not env.get("KAGGLE_API_TOKEN") and os.path.exists("/etc/secrets/kaggle/api-v1-token"):
