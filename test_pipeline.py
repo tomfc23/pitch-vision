@@ -252,6 +252,34 @@ def test_periodic_rejection_gap_resets_tracker_and_preserves_shot(monkeypatch):
     assert rows[25]["people"][0]["id"] == 100
 
 
+def test_role_votes_do_not_leak_across_tracker_reset_within_shot(monkeypatch):
+    import pipeline
+    from types import SimpleNamespace
+
+    class Tracker:
+        def update_with_detections(self, detections):
+            ids = np.zeros(len(detections.xyxy), dtype=float)
+            return SimpleNamespace(xyxy=detections.xyxy, tracker_id=ids)
+
+    monkeypatch.setattr(pipeline, "make_tracker", Tracker)
+    frames = [np.zeros((54, 96, 3), np.uint8) for _ in range(100)]
+    for frame in frames[50:]:
+        frame[0, 0, 0] = 1
+    boxes = np.array([[0, 0, 10, 20, .9, 0]], dtype=np.float32)
+    referee = np.array([[0, 0, 10, 20, .9, 2]], dtype=np.float32)
+    empty = np.empty((0, 6), dtype=np.float32)
+
+    def detect(frame):
+        return [boxes, referee if frame[0, 0, 0] == 0 else empty, empty]
+
+    rows = list(pipeline.process(
+        frames, [], _gate_decisions([True, False, False, True]), detect, role_stride=1))
+    assert [r["frame"] for r in rows] == list(range(25)) + list(range(75, 100))
+    assert {r["shot"] for r in rows} == {0}
+    assert all(r["people"][0]["role"] == "referee" for r in rows[:25])
+    assert all(r["people"][0]["role"] is None for r in rows[25:])
+
+
 def test_periodic_auto_cut_creates_new_shot_and_tracker(monkeypatch):
     import pipeline
 

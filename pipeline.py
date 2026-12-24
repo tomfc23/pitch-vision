@@ -110,7 +110,6 @@ def process(frames, ends_ms, gate, detect, ball_threshold=None,
             batch_size=BATCH_SIZE, role_stride=ROLE_STRIDE):
     if batch_size < 1 or role_stride < 1:
         raise ValueError("batch_size and role_stride must be positive")
-    votes = {}
 
     def majority(shot, tid):
         counts = votes.get((shot, tid))
@@ -156,6 +155,7 @@ def process(frames, ends_ms, gate, detect, ball_threshold=None,
     for _, segment in groupby(periodic.segments(frames, ends_ms, gate),
                               lambda item: item[0]):
         tracker = make_tracker()
+        votes = {}
         batch = []
         for _, shot, index, frame in segment:
             batch.append((shot, index, frame))
