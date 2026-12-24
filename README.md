@@ -58,6 +58,7 @@ From the project root, choose **one** input form and a new output filename. The 
 
 ```sh
 .venv/bin/python pipeline.py shot.mp4 shot.jsonl
+.venv/bin/python pipeline.py shot.mp4 shot.jsonl --annotate   # also writes shot_annotated.mp4
 .venv/bin/python pipeline.py 1_720p.mkv half1.jsonl --cameras Labels-cameras.json --half 1
 ```
 

@@ -227,6 +227,70 @@ def detectors(root):
     return detect
 
 
+ROLE_COLORS = {
+    "player": (0, 200, 0),
+    "goalkeeper": (255, 255, 0),
+    "referee": (0, 255, 255),
+    "staff": (255, 0, 255),
+    None: (160, 160, 160),
+}
+
+
+def _draw_row(frame, row):
+    for person in row["people"]:
+        x1, y1, x2, y2 = map(int, person["xyxy"])
+        color = ROLE_COLORS.get(person.get("role"), ROLE_COLORS[None])
+        cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+        label = f"{person['id']} {person.get('role') or 'unknown'}"
+        if isinstance(person.get("team"), int):
+            label += f" T{person['team']}"
+        cv2.putText(frame, label, (x1, max(12, y1 - 4)),
+                    cv2.FONT_HERSHEY_SIMPLEX, .5, color, 1, cv2.LINE_AA)
+    for ball in row["balls"]:
+        x1, y1, x2, y2 = map(int, ball["xyxy"])
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255), 2)
+        cv2.putText(frame, f"ball {ball['confidence']:.2f}", (x1, max(12, y1 - 4)),
+                    cv2.FONT_HERSHEY_SIMPLEX, .5, (0, 0, 255), 1, cv2.LINE_AA)
+
+
+def annotate_video(video_path, rows_path, output_path):
+    if output_path.exists():
+        raise FileExistsError(output_path)
+    cap = cv2.VideoCapture(str(video_path))
+    if not cap.isOpened() or not np.isclose(cap.get(cv2.CAP_PROP_FPS), 25):
+        cap.release()
+        raise ValueError(f"Expected readable 25 fps video: {video_path}")
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    writer = cv2.VideoWriter(str(output_path), cv2.VideoWriter_fourcc(*"mp4v"),
+                             25, (width, height))
+    if not writer.isOpened():
+        cap.release()
+        raise ValueError(f"Could not write annotated video: {output_path}")
+    with rows_path.open() as source:
+        rows = (json.loads(line) for line in source)
+        row = next(rows, None)
+        index = 0
+        try:
+            while True:
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                while row is not None and row["frame"] < index:
+                    row = next(rows, None)
+                if row is not None and row["frame"] == index:
+                    _draw_row(frame, row)
+                    row = next(rows, None)
+                writer.write(frame)
+                index += 1
+        except BaseException:
+            output_path.unlink(missing_ok=True)
+            raise
+        finally:
+            cap.release()
+            writer.release()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("video", type=Path)
@@ -236,6 +300,8 @@ def main():
     parser.add_argument("--half", choices=["1", "2"])
     parser.add_argument("--batch-size", type=int, default=BATCH_SIZE)
     parser.add_argument("--role-stride", type=int, default=ROLE_STRIDE)
+    parser.add_argument("--annotate", action="store_true",
+                        help="write <video>_annotated.mp4 next to the input video")
     args = parser.parse_args()
     if bool(args.half) != bool(args.cameras):
         parser.error("Supply both --cameras and --half for a full half")
@@ -255,6 +321,9 @@ def main():
                            ball_threshold=BALL_CONFIDENCE,
                            batch_size=args.batch_size, role_stride=args.role_stride):
             print(json.dumps(row, allow_nan=False), file=output)
+    if args.annotate:
+        annotate_video(args.video, args.output,
+                       args.video.with_name(f"{args.video.stem}_annotated.mp4"))
 
 
 if __name__ == "__main__":

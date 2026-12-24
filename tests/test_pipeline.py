@@ -121,6 +121,61 @@ def test_periodic_rejection_gap_resets_tracker_and_preserves_shot(monkeypatch):
     assert rows[0]["people"][0]["id"] == 0
     assert rows[25]["people"][0]["id"] == 100
 
+def test_cli_annotate_writes_sibling_video(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    import pipeline
+
+    video = tmp_path / "clip.mp4"
+    output = tmp_path / "out.jsonl"
+    calls = []
+
+    class FakeGate:
+        def __init__(self, *args, **kwargs):
+            pass
+
+    monkeypatch.setattr(pipeline, "TrackGate", FakeGate)
+    monkeypatch.setattr(pipeline, "detectors", lambda *args: None)
+    monkeypatch.setattr(pipeline, "video_frames", lambda path: iter(()))
+    monkeypatch.setattr(pipeline, "process", lambda *args, **kwargs: iter(()))
+    monkeypatch.setattr(pipeline, "annotate_video",
+                        lambda *paths: calls.append(paths))
+    monkeypatch.setattr(sys, "argv", ["pipeline.py", str(video), str(output), "--annotate"])
+    pipeline.main()
+    assert calls == [(video, output, video.with_name("clip_annotated.mp4"))]
+
+
+def test_annotate_video_draws_accepted_frames_and_keeps_timeline(tmp_path):
+    import json
+    import cv2
+    import pipeline
+
+    video = tmp_path / "clip.mp4"
+    output = tmp_path / "clip_annotated.mp4"
+    rows = tmp_path / "out.jsonl"
+    writer = cv2.VideoWriter(str(video), cv2.VideoWriter_fourcc(*"mp4v"), 25, (64, 48))
+    for _ in range(3):
+        writer.write(np.zeros((48, 64, 3), np.uint8))
+    writer.release()
+    rows.write_text(
+        json.dumps({"frame": 0, "shot": 0, "people": [
+            {"id": 1, "xyxy": [10, 10, 30, 40], "role": "player", "team": None}],
+            "balls": [{"xyxy": [45, 25, 55, 35], "confidence": .9}]}) + "\n" +
+        json.dumps({"frame": 2, "shot": 1, "people": [], "balls": []}) + "\n")
+    pipeline.annotate_video(video, rows, output)
+    cap = cv2.VideoCapture(str(output))
+    frames = []
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        frames.append(frame)
+    cap.release()
+    assert len(frames) == 3
+    assert frames[0].max() > 100
+    assert frames[1].max() < 30
+
+
 def test_cli_defaults_to_normalized_gate(tmp_path, monkeypatch):
     import sys
     from pathlib import Path
