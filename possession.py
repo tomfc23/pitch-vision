@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 
+import cv2
 import numpy as np
 from sklearn.cluster import KMeans
 
@@ -21,24 +22,35 @@ def _kit_rgb(person):
     return kit
 
 
+def _lab_feature(rgb):
+    pixels = np.clip(np.asarray(rgb, dtype=np.float32), 0, 1).reshape(1, 1, 3)
+    light, a, b = cv2.cvtColor(pixels, cv2.COLOR_RGB2LAB).reshape(3)
+    return np.array([0.25 * light, a, b], dtype=np.float64)
+
+
 def assign_kits(rows):
-    """Assign teams from one full-half 2-means fit; legacy rows keep their teams."""
-    samples = [_kit_rgb(person)
-               for row in rows for person in row.get("people", [])]
-    samples = [sample for sample in samples if sample is not None]
-    model = None
-    if len(samples) >= 2:
-        features = np.asarray(samples, dtype=np.float64)
-        if len(np.unique(features, axis=0)) >= 2:
-            model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features)
-    if model is None:
-        return rows
+    """Assign teams from full-half track medians in Lab; legacy rows keep teams."""
+    samples = {}
     for row in rows:
         for person in row.get("people", []):
             kit = _kit_rgb(person)
             if kit is not None:
-                person["team"] = int(model.predict(
-                    np.asarray([kit], dtype=np.float64))[0])
+                key = (row.get("shot"), person.get("id"))
+                samples.setdefault(key, []).append(_lab_feature(kit))
+    medians = {key: np.median(values, axis=0) for key, values in samples.items()}
+    model = None
+    if len(medians) >= 2:
+        features = np.asarray(list(medians.values()), dtype=np.float64)
+        if len(np.unique(features, axis=0)) >= 2:
+            model = KMeans(n_clusters=2, n_init=10, random_state=0).fit(features)
+    if model is None:
+        return rows
+    labels = {key: int(label) for key, label in zip(medians, model.labels_)}
+    for row in rows:
+        for person in row.get("people", []):
+            key = (row.get("shot"), person.get("id"))
+            if person.get("role") == "player" and key in labels:
+                person["team"] = labels[key]
     positions = [[], []]
     for row in rows:
         for person in row.get("people", []):
