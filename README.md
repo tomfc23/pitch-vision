@@ -62,6 +62,12 @@ uv run python pipeline.py shot.mp4 shot.jsonl --annotate   # also writes shot_an
 uv run python pipeline.py 1_720p.mkv half1.jsonl --cameras Labels-cameras.json --half 1
 ```
 
+### Annotated output
+
+`--annotate` overlays tracked people (ID and role) and ball candidates on accepted frames in `<video>_annotated.mp4`, keeping the full original timeline with rejected frames unannotated. Colours: green player, cyan goalkeeper, yellow referee, magenta staff, red ball. Actual frame (Manchester United–Arsenal) annotated by `pipeline.py --annotate`:
+
+![Annotated pipeline preview](assets/pipeline-annotated-example.jpg)
+
 The default pipeline uses the locally trained `yolo26s_ball_indexed.pt` at confidence 0.22557 and returns at most one ball per accepted frame; see [training and evaluation](docs/overnight.md). Use `--batch-size` (default 16) and `--role-stride` (default 5) to tune the batched detector buffer and `role5` decimation. On the ThinkPad prefix inference with `dev-job --name soccer-inference --memory 1500M --max-memory 2500M --` for the CPU setup. The CLI writes only accepted frames. A successful run can be empty if the gate rejects all shots. Discard incomplete output after a failed run.
 
 ## Evidence and data
