@@ -17,6 +17,8 @@ import cv2
 import numpy as np
 from sklearn.cluster import KMeans
 
+from kits.features import rgb_feature, torso_rgb
+
 VAL_PREFIXES = {
     'england_epl__2014-2015__2015-04-11_-_19-30_Burnley_0_-_1_Arsenal',
     'england_epl__2015-2016__2016-02-27_-_18-00_Southampton_1_-_2_Chelsea',
@@ -31,21 +33,6 @@ TEST_PREFIXES = {
     'italy_serie-a__2015-2016__2015-09-27_-_21-45_Inter_1_-_4_Fiorentina',
     'spain_laliga__2014-2015__2015-05-09_-_19-00_Barcelona_2_-_0_Real_Sociedad',
 }
-
-
-def torso_rgb(crop):
-    h, w = crop.shape[:2]
-    x0, x1 = int(w * 0.2), max(int(w * 0.8), int(w * 0.2) + 1)
-    y0, y1 = int(h * 0.05), max(int(h * 0.55), int(h * 0.05) + 1)
-    return crop[y0:y1, x0:x1]
-
-
-def rgb_feature(crop):
-    torso = torso_rgb(crop)
-    r, g, b = torso[..., 0].astype(int), torso[..., 1].astype(int), torso[..., 2].astype(int)
-    keep = ~((g > r + 15) & (g > b + 15))
-    pixels = torso[keep] if keep.sum() >= 10 else torso.reshape(-1, 3)
-    return (pixels.mean(axis=0) / 255.0).astype("float32")
 
 
 def best_mapping(pred, labels):

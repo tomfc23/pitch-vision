@@ -13,7 +13,7 @@ from sklearn.cluster import KMeans
 
 from gate import periodic
 from gate.infer import TrackGate
-from kaggle.experiments.teams_half.bench import rgb_feature
+from kits.features import rgb_feature
 from tracking.tracker import make_tracker
 
 ROLES = ["player", "goalkeeper", "referee", "staff", "ball"]
