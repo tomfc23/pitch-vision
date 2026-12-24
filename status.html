@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soccer CV — broadcast tracking</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f6f7f3;
+    --ink: #171a18;
+    --muted: #6e736c;
+    --rule: #d8dbd3;
+    --done: #2f6b4f;
+    --working: #9a6510;
+    --idle: #8b8f88;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 3rem 1.5rem 4rem;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  main { max-width: 62ch; margin: 0 auto; }
+
+  header { border-bottom: 1px solid var(--ink); padding-bottom: 0.75rem; }
+
+  h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+
+  header p { margin: 0.35rem 0 0; color: var(--muted); }
+
+  section { margin-top: 2.5rem; }
+
+  h2 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin: 0 0 0.9rem;
+  }
+
+  p { margin: 0 0 0.75rem; }
+  p:last-child { margin-bottom: 0; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+
+  th, td { text-align: left; padding: 0.4rem 0; border-bottom: 1px solid var(--rule); }
+
+  th { font-weight: 400; color: var(--muted); }
+
+  td:last-child, th:last-child { text-align: right; }
+
+  tr:last-child td { border-bottom: none; }
+
+  ol { list-style: none; counter-reset: stage; margin: 0; padding: 0; }
+
+  li {
+    counter-increment: stage;
+    display: grid;
+    grid-template-columns: 1.6em 1fr auto;
+    gap: 0 0.75rem;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid var(--rule);
+    align-items: baseline;
+  }
+
+  li:last-child { border-bottom: none; }
+
+  li::before {
+    content: counter(stage);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .state { font-size: 0.9rem; }
+  .done { color: var(--done); }
+  .working { color: var(--working); }
+  .idle { color: var(--idle); }
+
+  .note { color: var(--muted); font-size: 0.9rem; }
+
+  ul { margin: 0; padding-left: 1.1rem; }
+  li.plain { display: list-item; padding: 0.2rem 0; border: none; counter-increment: none; }
+  li.plain::before { content: none; }
+
+  a { color: var(--ink); text-underline-offset: 2px; }
+  a:focus-visible, li:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+  footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+
+  @media (max-width: 30rem) {
+    body { padding: 1.75rem 1.1rem 3rem; }
+    li { grid-template-columns: 1.4em 1fr; }
+    .state { grid-column: 2; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Soccer CV — broadcast tracking</h1>
+    <p>22 December 2026 · Local inference and two local ball fine-tunes. All 30 matches rebuilt with corrected frame timing.</p>
+    <p><a href="README.md">Run the pipeline</a> · <a href="docs/experiments.md">Experiment log</a> · <a href="docs/models.md">Weights</a></p>
+  </header>
+
+  <section>
+    <h2>Current pipeline</h2>
+    <ol>
+      <li><span>Live wide-shot gate</span><span class="state done">F1 0.710</span></li>
+      <li><span>Person detector → ByteTrack</span><span class="state done">960 px</span></li>
+      <li><span>Five-role broadcast detector</span><span class="state done">mAP50 0.534</span></li>
+      <li><span>Kit colours within each half</span><span class="state working">anonymous teams</span></li>
+      <li><span>Local ball model · opt-in</span><span class="state working">72.9% live recall</span></li>
+    </ol>
+    <p class="note">Component benchmarks use different test sets. Live ball recall uses 107 labelled live-action stills and a 10-pixel centre tolerance.</p>
+  </section>
+  <section>
+    <h2>Roles and teams</h2>
+    <table>
+      <thead><tr><th scope="col">Broadcast role</th><th scope="col">AP50</th></tr></thead>
+      <tbody>
+        <tr><td>Player</td><td>0.767</td></tr>
+        <tr><td>Goalkeeper</td><td>0.563</td></tr>
+        <tr><td>Referee</td><td>0.592</td></tr>
+        <tr><td>Staff · 35 boxes</td><td>0.554</td></tr>
+        <tr><td>Ball · unused role output</td><td>0.196</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The two sides swapped labels at halftime in 9 of 10 matches. RGB clustering reached 82.5% on labelled player crops with a best-case mapping per half. Accuracy on tracked crops remains unknown.</p>
+  </section>
+  <section>
+    <h2>Ball detection · corrected test images</h2>
+    <table>
+      <thead><tr><th scope="col">Model</th><th scope="col">AP50</th><th scope="col">Hits / 291</th><th scope="col">False detections</th></tr></thead>
+      <tbody>
+        <tr><td>Original</td><td>0.631</td><td>202</td><td>57</td></tr>
+        <tr><td>Small-ball</td><td>0.669</td><td>210</td><td>37</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Both thresholds were selected on live validation images. The new model found 78 of 107 live balls and 132 of 184 replay balls. <a href="docs/overnight.md">Results by match and threshold</a></p>
+    <h2>Earlier runs · old frame alignment</h2>
+    <table>
+      <thead><tr><th scope="col">Training</th><th scope="col">AP50</th></tr></thead>
+      <tbody>
+        <tr><td>Broadcast only</td><td>0.197</td></tr>
+        <tr><td>Mixed stills</td><td>0.186</td></tr>
+        <tr><td><strong>Mixed → broadcast</strong></td><td><strong>0.229</strong></td></tr>
+        <tr><td>Higher resolution fine-tune</td><td>0.220</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Historical result at 1280 px: 80 correct detections, 108 false positives at the best test F1. <a href="docs/ball-detection.md">Scoring details</a></p>
+    <h2>25 fps pilot · one test half</h2>
+    <p>Within 10 px of the ball: 33 of 59 frames with the current detector, 47 with temporal filtering and 50 with the strongest candidate above 0.05.</p>
+    <p class="note">All scored pilot frames contained a visible ball. <a href="docs/continuous-play.md">Pilot results and limitations</a></p>
+    <h2>Validation · two other matches</h2>
+    <table>
+      <thead><tr><th scope="col">Selection</th><th scope="col">Hits / 44</th><th scope="col">Wide false alarms</th></tr></thead>
+      <tbody>
+        <tr><td>Current 0.17</td><td>30</td><td>0</td></tr>
+        <tr><td>Strongest 0.05</td><td>40</td><td>4</td></tr>
+        <tr><td>Five-frame rule</td><td>36</td><td>3</td></tr>
+      </tbody>
+    </table>
+    <p class="note">False alarms shown for 18 wide frames without a visible ball. All four errors at 0.05 occurred in one clip. The live threshold stays at 0.17. <a href="docs/validation.md">Full comparison and timing audit</a></p>
+  </section>
+
+  <section>
+    <h2>Frame filter: is this live wide play?</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Measure</th><th scope="col">Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Score separation, 30 unseen matches</td><td>0.847</td></tr>
+        <tr><td>Precision, shipped policy</td><td>0.630</td></tr>
+        <tr><td>Recall, shipped policy</td><td>0.812</td></tr>
+        <tr><td>F1, shipped policy</td><td>0.710</td></tr>
+        <tr><td>F1, single threshold 0.15</td><td>0.640</td></tr>
+        <tr><td>Cross-validated separation, 30 matches</td><td>0.827 ± 0.067</td></tr>
+        <tr><td>Grass-colour baseline</td><td>0.747</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Separation is per-shot AUC. FP32 ONNX took 1.08 ms/frame vs 6.93 ms for PyTorch before preprocessing. INT8 lost accuracy.</p>
+  </section>
+
+  <section>
+    <h2>Person detector: YOLO26s</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Measure</th><th scope="col">Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Box mAP at 0.50</td><td>0.946</td></tr>
+        <tr><td>Box mAP, 0.50 to 0.95</td><td>0.614</td></tr>
+        <tr><td>Precision</td><td>0.951</td></tr>
+        <tr><td>Recall</td><td>0.913</td></tr>
+        <tr><td>Inference, per frame</td><td>16 ms</td></tr>
+        <tr><td>Trained on</td><td>42,750 frames</td></tr>
+        <tr><td>Tested on</td><td>36,750 frames, 49 unseen games</td></tr>
+        <tr><td>Broadcast frames, people found</td><td>14.8 per frame</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Detector runs tried</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Run</th><th scope="col">mAP 0.50</th><th scope="col">mAP 0.50–0.95</th><th scope="col">Per frame</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>960 px, full data, 5.5 h</td><td>0.946</td><td>0.614</td><td>16 ms</td></tr>
+        <tr><td>1280 px, full data, 2.2 h</td><td>0.948</td><td>0.601</td><td>30 ms</td></tr>
+        <tr><td>1280 px, 10k frames, 1.3 h</td><td>0.951</td><td>0.621</td><td>29 ms</td></tr>
+      </tbody>
+    </table>
+    <p class="note">The first two rows are measured on the same 36,750 test frames, so they compare directly: more resolution gave no accuracy gain and doubled inference time. 960 px stays. The third row used a 4,000-frame subset, so lean on it only as a sign that short runs are viable.</p>
+  </section>
+
+  <section>
+    <h2>Tracking: ByteTrack on the detector</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Measure</th><th scope="col">Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>MOTA, mean over games</td><td>0.872</td></tr>
+        <tr><td>IDF1, mean over games</td><td>0.735</td></tr>
+        <tr><td>Identity switches, total</td><td>683</td></tr>
+        <tr><td>Scored on</td><td>9,000 frames, 12 games</td></tr>
+        <tr><td>Best game, worst game</td><td>0.958, 0.813</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Ground truth is SoccerNet's own per-frame ids, not the detector's own output. These are untuned defaults; the tuned settings below supersede them.</p>
+  </section>
+
+  <section>
+    <h2>Tracker settings, after tuning</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Config</th><th scope="col">MOTA</th><th scope="col">IDF1</th><th scope="col">Switches</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Defaults, 8 games</td><td>0.901</td><td>0.775</td><td>361</td></tr>
+        <tr><td>Chosen, 8 games</td><td>0.893</td><td>0.793</td><td>274</td></tr>
+        <tr><td>Defaults, 24 games</td><td>0.900</td><td>0.760</td><td>1,089</td></tr>
+        <tr><td>Chosen, 24 games</td><td>0.896</td><td>0.785</td><td>821</td></tr>
+      </tbody>
+    </table>
+    <p class="note">36 settings tried, then the winner re-checked on 24 games and 18,000 frames: switches down 24.6%, IDF1 up 0.025, MOTA down 0.004. The tuning holds at scale. What worked: demanding 2 consecutive detections before a track is born, and a stricter overlap gate. Settings live in tracking/tracker.py.</p>
+  </section>
+
+  <section>
+    <h2>Historical baseline · eight classes</h2>
+    <table>
+      <thead>
+        <tr><th scope="col">Measure</th><th scope="col">Value</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Frames, exact annotated instants</td><td>2,556</td></tr>
+        <tr><td>Boxes</td><td>27,657</td></tr>
+        <tr><td>Classes</td><td>8, ball included</td></tr>
+        <tr><td>Frames containing a ball</td><td>1,930</td></tr>
+        <tr><td>Split, by match</td><td>1,731 / 423 / 402</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Rebuilt corpus: the earlier 944-frame version had replay labels overwriting live action labels. The <a href="https://www.kaggle.com/code/user092394/soccernet-yolo26s-8class-train">private fine-tune</a> (version 5) retrained on the rebuilt split on 20 December 2026.</p>
+    <p><strong>Retrained on rebuilt data; all eight classes now score.</strong> Best checkpoint at epoch 16, early stop after 24 epochs. The tracker still uses the person detector (mAP50 0.946).</p>
+    <table>
+      <thead>
+        <tr><th scope="col">Split</th><th scope="col">mAP50</th><th scope="col">mAP50–95</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Validation</td><td>0.391</td><td>0.204</td></tr>
+        <tr><td>Test</td><td>0.429</td><td>0.217</td></tr>
+      </tbody>
+    </table>
+    <p class="note">Test AP50: players 0.375 / 0.441, goalkeepers 0.410 / 0.402, main referee 0.556, side referee 0.518, staff 0.528 (35 boxes), ball 0.198 (recall 0.186). The old v2 run on corrupted labels scored 0.0018 mAP50.</p>
+  </section>
+
+  <section>
+    <h2>Next</h2>
+    <ul>
+      <li class="plain">Measure role matching, kit assignments and tracking across a broadcast half.</li>
+      <li class="plain">Review rebuilt samples and add stills of balls held near players’ heads. The detector missed 43 consecutive frames during a throw-in even at 0.05. <a href="docs/validation.md">Timing and failure cases</a></li>
+    </ul>
+  </section>
+
+  <footer>Updated 21 December 2026 · <a href="docs/roadmap.md">Roadmap</a></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "user092394/soccernet-30-1fps-frames-builder",
+  "title": "soccernet 30 1fps frames builder",
+  "code_file": "extract_frames.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "false",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "machine_shape": "",
+  "dataset_sources": ["user092394/soccernet-30-matches-720p"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

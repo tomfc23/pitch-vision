@@ -1,0 +1,6 @@
+ultralytics==8.4.250
+supervision==0.24.0
+numpy<2
+scikit-learn
+onnx
+onnxruntime

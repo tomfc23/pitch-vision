@@ -1,0 +1,9 @@
+local-data/
+weights/
+.venv/
+__pycache__/
+*.jsonl
+docs/
+.pytest_cache/
+.sdd/
+.superpowers/

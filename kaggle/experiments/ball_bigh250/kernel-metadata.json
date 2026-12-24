@@ -1,0 +1,14 @@
+{
+  "id": "user092394/soccernet-ball-h250-train",
+  "title": "soccernet ball h250 train",
+  "code_file": "train.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "user092394/soccernet-ball-mixed-v1",
+    "user092394/soccernet-8class-frames"
+  ]
+}

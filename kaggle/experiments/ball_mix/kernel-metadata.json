@@ -1,0 +1,13 @@
+{
+  "id": "user092394/soccernet-ball-mixed-build",
+  "title": "soccernet ball mixed build",
+  "code_file": "build_dataset.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "user092394/soccernet-8class-frames"
+  ]
+}
